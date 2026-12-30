@@ -10,6 +10,7 @@ import {dirname} from 'node:path'
 import {createInterface} from 'node:readline'
 
 const devices=['alice','bob','reader','admin']
+const roster=[...devices,'guest']
 const slots=[1,2,3,4]
 const channels=['keys','commentKeys','presenceKeys']
 function directory(path){
@@ -35,7 +36,11 @@ function loginHex(kit){
   return Buffer.from(login.export({format:'jwk'}).x,'base64url').toString('hex')
 }
 function validate(kit,id,epoch,state,active){
-  assert.equal(Object.keys(kit).sort().join(','),'activeDevices,authors,commentKeys,device,doc,documentSlot,epoch,keys,loginPrivateKey,org,presenceKeys,privateKey,role,space')
+  const joined=epoch===7-active.length
+  assert(joined || (epoch===5-active.length && !active.includes('guest')))
+  assert.equal(kit.guestJoined,joined?true:undefined)
+  const flag=joined?'guestJoined,':''
+  assert.equal(Object.keys(kit).sort().join(','),'activeDevices,authors,commentKeys,device,doc,documentSlot,epoch,'+flag+'keys,loginPrivateKey,org,presenceKeys,privateKey,role,space')
   assert(kit.epoch===epoch && kit.device===id && kit.space==='essai' && kit.org==='atelier' && kit.doc===state.doc)
   assert.equal(kit.documentSlot,state.slot)
   assert.equal(loginHex(kit),state.logins[id])
@@ -45,7 +50,7 @@ function validate(kit,id,epoch,state,active){
   assert.equal(authors.size,6)
   const publicKey=createPublicKey(createPrivateKey(kit.privateKey))
   assert.equal(publicKey.export({type:'spki',format:'pem'}),authors.get(id))
-  for(const device of devices){
+  for(const device of Object.keys(state.members)){
     const key=createPublicKey(authors.get(device))
     assert.equal(key.asymmetricKeyType,'ed25519')
     assert.equal(Buffer.from(key.export({format:'jwk'}).x,'base64url').toString('hex'),state.members[device].key)
@@ -63,9 +68,13 @@ function validate(kit,id,epoch,state,active){
 function issue(keys,previous,state){
   const epoch=previous+1
   const members=state.members
-  assert.deepEqual(Object.keys(members).sort(),[...devices].sort())
-  const active=devices.filter(id=>!members[id].revoked)
-  assert(active.includes('admin') && active.length===devices.length-previous)
+  const joined=Object.hasOwn(members,'guest')
+  const enrolledDevices=joined?roster:devices
+  assert.deepEqual(Object.keys(members).sort(),[...enrolledDevices].sort())
+  if(joined)assert.equal(members.guest.role,'commenter')
+  const active=enrolledDevices.filter(id=>!members[id].revoked)
+  assert(active.includes('admin') && epoch===5-active.length+(joined?2:0))
+  const flags=joined?{guestJoined:true}:{}
   assert.deepEqual(state.documents.map(row=>row.slot),slots)
   const filename=(slot,id,n)=>(slot===1?'':'doc-'+slot+'-')+id+'-'+n+'.json'
   const base=new Map(),seen=new Set()
@@ -76,17 +85,37 @@ function issue(keys,previous,state){
       seen.add(key)
     }
   }
-  const before=read(keys+'/'+filename(1,'admin',previous)).activeDevices
-  assert.deepEqual(before,devices.filter(id=>before.includes(id)))
-  assert(before.length===active.length+1 && active.every(id=>before.includes(id)))
+  const last=read(keys+'/'+filename(1,'admin',previous))
+  const before=last.activeDevices
+  const priorDevices=last.guestJoined?roster:devices
+  assert.deepEqual(before,priorDevices.filter(id=>before.includes(id)))
+  const joining=joined && !last.guestJoined
+  let identity
+  if(joining){
+    assert.deepEqual(active,[...before,'guest'])
+    identity=read(keys+'/guest-identity.json')
+    assert.equal(Object.keys(identity).sort().join(','),'device,org,privateKey,space')
+    assert(identity.org==='atelier' && identity.space==='essai' && identity.device==='guest')
+  }else{
+    assert(before.length===active.length+1 && active.every(id=>before.includes(id)))
+  }
   for(const document of state.documents){
     const {slot}=document
     assert(document.scoped_login && document.generation===1)
-    assert.deepEqual(Object.keys(document.logins).sort(),[...devices].sort())
+    assert.deepEqual(Object.keys(document.logins).sort(),[...priorDevices].sort())
     const prior=id=>read(keys+'/'+filename(slot,id,previous))
     const admin=prior('admin')
     const scope={...document,members}
     for(const id of active){
+      // Only the acceptance transaction can add guest to members. Clone
+      // the history from the validated administrator, not their credentials.
+      if(joining && id==='guest'){
+        const {privateKey,loginPrivateKey,...history}=admin
+        const kit={...history,...identity,role:'commenter'}
+        assert.equal(createPublicKey(identity.privateKey).export({type:'spki',format:'pem'}),new Map(history.authors).get(id))
+        base.set(filename(slot,id,epoch),{kit,scope})
+        continue
+      }
       const kit=prior(id)
       validate(kit,id,previous,scope,before)
       for(const field of [...channels,'authors'])assert.deepEqual(kit[field],admin[field])
@@ -96,7 +125,7 @@ function issue(keys,previous,state){
   }
   const stage=keys+'/.rotation-'+epoch
   const files=readdirSync(keys)
-  for(const slot of slots)for(const id of devices){
+  for(const slot of slots)for(const id of roster){
     if(!active.includes(id))assert(!files.includes(filename(slot,id,epoch)))
   }
   // A killed process leaves either an unreferenced private scratch directory
@@ -111,7 +140,7 @@ function issue(keys,previous,state){
           [c,[...kit[c],[epoch,randomBytes(32).toString('base64')]]])))
       }
       const loginPrivateKey=generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'})
-      const value={...kit,...rings.get(scope.slot),activeDevices:active,epoch,loginPrivateKey}
+      const value={...kit,...flags,...rings.get(scope.slot),activeDevices:active,epoch,loginPrivateKey}
       writeFileSync(tmp+'/'+name,JSON.stringify(value),{mode:0o600,flag:'wx',flush:true})
     }
     sync(tmp)
@@ -140,7 +169,7 @@ function issue(keys,previous,state){
       assert.deepEqual(next[c].slice(0,previous),kit[c])
       rings[c]=rotated[c]
     }
-    assert.deepEqual(next,{...kit,...rings,epoch,activeDevices:active,loginPrivateKey:next.loginPrivateKey})
+    assert.deepEqual(next,{...kit,...flags,...rings,epoch,activeDevices:active,loginPrivateKey:next.loginPrivateKey})
     if(files.includes(name)){
       const source=lstatSync(path),target=lstatSync(keys+'/'+name)
       assert(source.dev===target.dev && source.ino===target.ino)
@@ -151,7 +180,7 @@ function issue(keys,previous,state){
   return updates
 }
 async function rotate(keys,n){
-  assert(process.argv.length===4 && /^[123]$/.test(n))
+  assert(process.argv.length===4 && /^[1-5]$/.test(n))
   assert.match(keys,/^\/tmp\/guuu-pg-[a-zA-Z0-9]{9}\/profile-kits$/)
   const host=dirname(keys)
   directory(host)
@@ -182,11 +211,12 @@ SELECT json_build_object('members',(SELECT json_object_agg(device,roster) FROM r
     assert.equal((await lines.next()).value,String(epoch))
     const updates=issue(keys,Number(n),JSON.parse((await lines.next()).value))
     child.stdin.write(`WITH rotated AS (
- UPDATE document_logins AS l SET public_key=v.key
- FROM documents d, (VALUES ${updates.join(',')}) AS v(slot,device,key)
- WHERE d.org='atelier' AND d.space='essai' AND d.document_slot=v.slot
- AND l.org=d.org AND l.space=d.space AND l.doc=d.doc AND l.device=v.device
- RETURNING l.device)
+ INSERT INTO document_logins(org,space,doc,device,public_key)
+ SELECT d.org,d.space,d.doc,v.device,v.key
+ FROM documents d JOIN (VALUES ${updates.join(',')}) AS v(slot,device,key) ON d.document_slot=v.slot
+ WHERE d.org='atelier' AND d.space='essai'
+ ON CONFLICT (org,space,doc,device) DO UPDATE SET public_key=excluded.public_key
+ RETURNING device)
 SELECT count(*) FROM rotated;
 `)
     assert.equal((await lines.next()).value,String(updates.length))
