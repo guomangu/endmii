@@ -7,6 +7,7 @@ for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
 cargo fmt --check
+cargo test --locked --lib
 cargo clippy --locked --all-targets -- -D warnings
 
 root=$(mktemp -d /tmp/guuu-pg-XXXXXXXXX)

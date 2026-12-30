@@ -10,6 +10,7 @@ use axum::{
     routing::post,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use guuu_collaboration::presence::{Packet, Presence};
 use guuu_collaboration::{
     Error, Operation, Scope, Snapshot, append_session, initialize_session, latest_session,
     pull_session, snapshot_session,
@@ -33,6 +34,7 @@ const SAFE_MAX: i64 = 9_007_199_254_740_991;
 struct Relay {
     host: String,
     socket: String,
+    presence: Presence,
 }
 
 impl Relay {
@@ -244,6 +246,7 @@ async fn serve() -> Result<(), Status> {
         .map_err(|_| UNAVAILABLE)?;
     let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
     let relay = Relay {
+        presence: Presence::new(),
         host: host.clone(),
         socket: env::var("PGHOST").map_err(|_| UNAVAILABLE)?,
     };
@@ -256,6 +259,7 @@ async fn serve() -> Result<(), Status> {
         .route("/pull", post(pull))
         .route("/snapshot", post(snapshot))
         .route("/latest", post(latest))
+        .route("/presence", post(presence))
         .with_state(relay.clone());
     let routes = login::install(routes, relay)?;
     println!("http://{host}");
@@ -380,4 +384,37 @@ async fn latest(State(relay): State<Relay>, req: Request) -> Result<Json<Value>,
             "channel":"text","v":1,"cipher":STANDARD.encode(snap.payload),"signature":STANDARD.encode(snap.signature)})
     });
     Ok(Json(json!({"snapshot":snapshot})))
+}
+
+async fn presence(
+    State(relay): State<Relay>,
+    req: Request,
+) -> Result<impl axum::response::IntoResponse, Status> {
+    let digest = authorize(&req, &relay.host)?;
+    let bytes = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
+    let packet: Packet = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if packet.epoch > SAFE_MAX || packet.generation > SAFE_MAX {
+        return Err(INVALID);
+    }
+    let scope = Scope {
+        org: packet.org.clone(),
+        space: packet.space.clone(),
+        doc: packet.doc.clone(),
+        device: packet.device.clone(),
+        subject: String::new(),
+        epoch: packet.epoch,
+        generation: packet.generation,
+    };
+    let mut db = relay.connect().await?;
+    let messages = relay
+        .presence
+        .exchange(&mut db, &digest, &scope, packet)
+        .await
+        .map_err(status)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({"messages":messages})),
+    ))
 }
