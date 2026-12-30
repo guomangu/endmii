@@ -23,6 +23,8 @@ function comparison(text) {
   el('save').hidden = !current || comparing
   el('versions').hidden = !current
   name.readOnly = !!current
+  el('team-copy').hidden = !current
+  el('team-password').value = el('team-status').textContent = ''
 }
 
 function reset() {
@@ -169,9 +171,10 @@ login.onsubmit = action(async signal => {
 })
 
 async function create(signal,copy=false) {
-  const base = name.value.trim().replace(/\.txt$/i,'').trim()
+  const format = /\.md$/i.test(name.value.trim()) ? 'md' : 'txt'
+  const base = name.value.trim().replace(/\.(txt|md)$/i,'').trim()
   if (!base) throw Error('Donnez un nom à la note.')
-  const result = await docs.create({name:base+(copy?' – copie':'')+'.txt',format:'txt',bytes:codec.encode(editor.value)})
+  const result = await docs.create({name:base+(copy?' – copie':'')+'.'+format,format,bytes:codec.encode(editor.value)})
   signal.throwIfAborted()
   if (result.status !== 'published') throw Error('Création non confirmée.')
   await clearPublished(signal)
@@ -248,10 +251,35 @@ function download(bytes,filename,type) {
 
 el('download').onclick = () => {
   try {
-    const filename = (name.value.trim().replace(/\.txt$/i,'') || 'note')+'.txt'
+    const filename = /\.md$/i.test(name.value.trim()) ? name.value.trim() :
+      (name.value.trim().replace(/\.txt$/i,'') || 'note')+'.txt'
     download(codec.encode(editor.value),filename,'text/plain;charset=utf-8')
   } catch (error) { report(error.message,true) }
 }
+
+el('team-export').onclick = action(async signal => {
+  const status = el('team-status')
+  const password = el('team-password').value
+  el('team-password').value = ''
+  status.dataset.error = 'false'
+  try {
+    if (!current || dirty || hasDraft) throw Error('Enregistrez votre brouillon avant le transfert.')
+    if (password.length < 12) throw Error('Le mot de passe doit contenir au moins 12 caractères.')
+    const revision = versions.value
+    status.textContent = 'Chiffrement de la version…'
+    const bytes = await docs.transfer(current.id,revision,password)
+    try {
+      signal.throwIfAborted()
+      download(bytes,'copie-equipe.guuu','application/octet-stream')
+      status.textContent = 'Copie demandée · révision '+revision.slice(0,8)
+    } finally { bytes.fill(0) }
+  } catch (error) {
+    if (signal.aborted) return
+    status.dataset.error = 'true'
+    status.textContent = error.message || 'Transfert impossible.'
+    throw error
+  }
+})
 
 el('backup').onclick = action(async signal => {
   const password = el('archivePassword').value
