@@ -47,7 +47,8 @@ async function readSeeds(path){
       check(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(row.token))
     }
     for(const name of ['publicKey','token']) check(new Set(rows.map(row=>row[name])).size===rows.length)
-    check(rows[0].space==='essai' || (selective && /^s_[a-f0-9]{32}$/.test(rows[0].space)))
+    // Fresh recovery spaces must resume their verified database, never start from relay.json.
+    check(rows[0].space==='essai')
     if(members!==undefined) check(rows.length===5)
     return {rows,selective,members}
   }finally{ await file.close() }
@@ -75,11 +76,11 @@ async function assets(shared){
 }
 
 async function browserHandler(seedPath,options,shared){
-  const files=await assets(shared)
   const resume=options && !options.create
   if(resume) check(seedPath===undefined)
   const {rows:seeds,selective,members}=resume ? {rows:[]} : await readSeeds(seedPath)
   check(!selective || options?.create===true)
+  const files=await assets(shared)
   const state=options && browserState({...options,selective,members})
   const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
   const comments=state ? state.comments : seeds.length===5

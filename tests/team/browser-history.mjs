@@ -31,7 +31,7 @@ export function adminKit(kits,epoch){
   }finally{closeSync(fd)}
 }
 
-async function keyRing(keys,epoch){
+async function keyRing(keys,epoch,recovery=false){
   check(keys.length===epoch)
   const ring=new Map()
   for(const [n,secret] of keys){
@@ -39,7 +39,7 @@ async function keyRing(keys,epoch){
     const raw=Buffer.from(secret,'base64')
     try{
       check(raw.length===32)
-      ring.set(n,await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']))
+      ring.set(n,await crypto.subtle.importKey('raw',raw,'AES-GCM',false,recovery && n===epoch?['encrypt','decrypt']:['decrypt']))
     }finally{raw.fill(0)}
   }
   return ring
@@ -56,9 +56,9 @@ export function readHistory(kits,archive,revision,password){
 export async function readRecovery(kits,archive,revision,password){
   const operations=[]
   try{
-    const history=await replayArchive(kits,archive,revision,password,operations)
+    const {history,key}=await replayArchive(kits,archive,revision,password,operations)
     check(operations.length===(history.kind?history.revision:0))
-    return {history,operations}
+    return {history,operations,key}
   }catch(error){
     for(const op of operations) op.bytes.fill(0)
     throw error
@@ -78,7 +78,7 @@ async function replayArchive(kits,archive,revision,password,operations){
   const {org,space,authors,device,keys}=admin
   check(admin.doc===doc && admin.epoch===epoch && admin.role==='admin' && device==='admin' &&
     new Map(authors).get(device)===publicKey && keys.length===epoch)
-  const ring=await keyRing(keys,epoch)
+  const ring=await keyRing(keys,epoch,!!operations)
   const commentKeys=await keyRing(admin.commentKeys,epoch)
   const digest=createHash('sha256').update(bytes).digest('hex')
   const temp=mkdtempSync(join(tmpdir(),'team-history-'))
@@ -148,7 +148,8 @@ async function replayArchive(kits,archive,revision,password,operations){
       state=await replay(revision)
       check(state.kind===kind)
     }
-    return {revision,total,digest,...state}
+    const history={revision,total,digest,...state}
+    return operations?{history,key:ring.get(epoch)}:history
   }finally{
     client?.close()
     db?.close()
