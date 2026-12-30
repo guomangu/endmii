@@ -265,3 +265,5 @@ Avec les dépendances du navigateur, du studio et de la coédition, lancer `node
 ## Documents riches synchronisés
 
 Lancer `node tests/browser/cloud-rich.mjs` avec Chromium. Le [parcours](cloud-rich.mjs) vérifie les blocs, les commentaires détachés et l’échappement HTML. Deux profils confrontent un brouillon hors ligne à une version publiée. Après arrêt du serveur, un profil Documents vierge restaure la branche, la modifie, refuse un JSON invalide et crée un document autonome.
+
+Lancer aussi `node tests/browser/cloud-rich-media.mjs` pour les images JPEG normalisées en PNG, le refus SVG, les liens HTTPS avec confirmation (destination fictive interceptée), les exports et la restauration sur profil autonome vierge.
