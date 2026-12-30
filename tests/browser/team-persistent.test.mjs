@@ -8,16 +8,14 @@ import {DatabaseSync} from 'node:sqlite'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {testPort} from './test-port.mjs'
 import {startSyncLab} from './sync-lab.mjs'
 import {backup} from '../team/browser-backup.mjs'
 
 async function fixture(t){
   const root=mkdtempSync(join(tmpdir(),'combined-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
-  const listener=createServer().listen(0,'127.0.0.1')
-  await once(listener,'listening')
-  const {port}=listener.address()
-  await new Promise(resolve=>listener.close(resolve))
+  const port=await testPort()
   const kits=join(root,'kits'),directory=join(root,'personal'),teamDirectory=join(root,'team')
   const teamSeed=join(kits,'relay.json')
   execFileSync(process.execPath,[fileURLToPath(new URL('../team/browser-kits.mjs',import.meta.url)),'--selective',kits])
@@ -85,4 +83,23 @@ test('Deux équipes même port, aucun rattachement croisé ni recréation',async
   await assert.rejects(startSyncLab({...create,directory:fresh},{teamDirectory:join(fresh,'nested'),teamSeed}))
   await assert.rejects(startSyncLab({...create,directory:fresh},{teamDirectory:join(teamSeed,'..','state'),teamSeed}))
   assert(!existsSync(fresh))
+})
+
+test('Réservation interprocessus des deux ports et redémarrage sur la même origine',async()=>{
+  const port=await testPort()
+  const helper=new URL('./test-port.mjs',import.meta.url).href
+  const child=Number(execFileSync(process.execPath,['--input-type=module','-e',
+    `import {testPort} from ${JSON.stringify(helper)};console.log(await testPort())`]))
+  assert(Math.abs(port-child)>=2)
+  for(const candidate of [port,port+1]){
+    for(let run=0;run<2;run++){
+      const server=createServer().listen(candidate,'127.0.0.1')
+      await once(server,'listening')
+      try{
+        assert.equal(server.address().port,candidate)
+        const collision=createServer().listen(candidate,'127.0.0.1')
+        await assert.rejects(once(collision,'listening'),{code:'EADDRINUSE'})
+      }finally{await new Promise(resolve=>server.close(resolve))}
+    }
+  }
 })
