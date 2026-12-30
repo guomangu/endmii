@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Disposable PostgreSQL 18 journal. Never use a caller's server or credentials.
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+umask 077
+for name in "${!PG@}"; do unset "$name"; done
+export TMPDIR=/tmp
+[[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+
+root=$(mktemp -d /tmp/guuu-pg-XXXXXXXXX)
+readonly root
+export PGHOST="$root" PGDATA="$root/data" PGUSER=guuu PGDATABASE=guuu PGPORT=5432
+cleanup() {
+    if [[ -e "$PGDATA/postmaster.pid" ]]; then
+        pg_ctl -D "$PGDATA" -m fast -w stop || {
+            echo "Arrêt non confirmé, cluster conservé dans $root" >&2
+            exit 1
+        }
+    fi
+    rm -rf -- "$root"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+initdb -D "$PGDATA" -U guuu --encoding=UTF8 --no-locale --auth-local=trust --auth-host=reject
+cat >> "$PGDATA/postgresql.conf" <<CONF
+listen_addresses = ''
+unix_socket_directories = '$root'
+unix_socket_permissions = 0700
+port = 5432
+fsync = on
+synchronous_commit = on
+CONF
+sql() { psql -X -w -v ON_ERROR_STOP=1 "$@"; }
+start_cluster() {
+    pg_ctl -D "$PGDATA" -l "$root/server.log" -w start
+    local actual
+    actual=$(sql -d postgres -Atc "SELECT current_setting('data_directory'),
+      current_setting('unix_socket_directories'), current_setting('listen_addresses'),
+      current_setting('fsync'), current_setting('synchronous_commit'),
+      current_setting('server_version_num')::int / 10000, inet_server_addr() IS NULL")
+    [[ "$actual" == "$PGDATA|$root||on|on|18|t" ]] || {
+        echo "Isolation ou durabilité du cluster non confirmée" >&2
+        exit 1
+    }
+}
+
+start_cluster
+sql -d postgres -c 'CREATE DATABASE guuu'
+sql -f migrations/001.sql
+cargo test --locked --test journal
+# An immediate shutdown forces WAL recovery on the next startup.
+pg_ctl -D "$PGDATA" -m immediate -w stop
+start_cluster
+cargo test --locked --test journal -- --ignored --exact restart
