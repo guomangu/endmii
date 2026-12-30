@@ -373,3 +373,82 @@ test('Séparation atomique du texte et des blocs structurés, y compris après r
   assert.deepEqual(await post('append',editor,await message(editor,'text',1,4),200),{seq:2})
   await post('append',editor,stale,409)
 })
+
+function pdfMessage(member,after=0,size=48){
+  const {org,space,doc,device}=member
+  const body={org,space,doc,device,epoch:1,generation:1,channel:'text',v:after?6:5,
+    operation:after.toString(16).padStart(8,'0')+random().slice(8),
+    cipher:randomBytes(size).toString('base64')}
+  return {...body,signature:signMessage(body,member.privateKey)}
+}
+
+test('PDF isolé, concurrence, accusés perdus, refus des instantanés et révocation',async t=>{
+  const admin=user('admin'),editor=user('editor'),commenter=user('commenter'),reader=user('reader')
+  const {post,restart}=await lab(t,admin,editor,commenter,reader)
+  const initial=pdfMessage(editor),first=pdfMessage(editor,1)
+  await post('append',editor,first,409)
+  for(const member of [reader,commenter])
+    await post('initialize',member,pdfMessage(member),403)
+  await post('initialize',admin,pdfMessage(admin,0,49153),400)
+  assert.deepEqual(await post('initialize',editor,initial,200),{seq:1})
+  await post('initialize',admin,pdfMessage(admin),409)
+  for(const member of [reader,commenter])
+    await post('append',member,pdfMessage(member,1),403)
+  for(const [channel,v] of [['text',1],['comment',1],['text',4]])
+    await post('append',admin,await message(admin,channel,1,v),409)
+  await post('append',admin,pdfMessage(admin,1,49153),400)
+  assert.deepEqual(await post('append',editor,first,200),{seq:2})
+  await post('append',admin,pdfMessage(admin,1),409)
+  await post('append',admin,pdfMessage(admin,2),200)
+  await restart()
+  assert.deepEqual(await post('initialize',editor,initial,200),{seq:1})
+  assert.deepEqual(await post('append',editor,first,200),{seq:2})
+  const snapshot={...context(admin),channel:'text',frontier:3,v:1,cipher:first.cipher}
+  await post('snapshot',admin,{...snapshot,signature:signSnapshot(snapshot,admin.privateKey)},409)
+  const {messages}=await post('pull',reader,query(reader),200)
+  assert.deepEqual(messages.map(m=>m.v),[5,6,6])
+  await post('revoke',admin,{...context(admin),target:editor.device},200)
+  await post('append',editor,first,403)
+  await post('initialize',editor,initial,403)
+})
+
+test('PDF persistant, migration sur première écriture, reprise et borne de 100 modifications',async t=>{
+  const {browserState}=await import('./browser-state.mjs')
+  const parent=await mkdtemp(join(tmpdir(),'team-pdf-'))
+  const directory=join(parent,'state'),doc=random()
+  const members=['admin','alice','bob','reader','commenter'].map(device=>({
+    ...user(['alice','bob'].includes(device)?'editor':device),org:'atelier',space:'essai',doc,device}))
+  const [admin,editor]=members
+  let store
+  t.after(async()=>{store?.close();await rm(parent,{recursive:true,force:true})})
+  function open(create=false){
+    const state=browserState({directory,create,port:create?17020:undefined})
+    let db
+    const prepare=state.prepare
+    state.prepare=connection=>{db=connection;prepare(connection)}
+    store=openStore(state.path,state)
+    if(create){
+      for(const {privateKey,...seed} of members) store.seed(seed)
+      // Simulate an old schema before the first durable state fingerprint.
+      const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE name='messages'").get()
+      db.exec('DROP TABLE messages')
+      db.exec(sql.replace('v IN (2,3,5)','v IN (2,3)').replace(' OR (v=6 AND seq BETWEEN 2 AND 101)',''))
+    }
+    state.ready()
+  }
+  open(true)
+  store.close()
+  store=null
+  open()
+  store.initialize(admin.token,pdfMessage(admin,0,49152))
+  let last
+  for(let i=1;i<=100;i++){
+    last=pdfMessage(editor,i)
+    assert.equal(store.append(editor.token,last).seq,i+1)
+  }
+  store.close()
+  store=null
+  open()
+  assert.equal(store.append(editor.token,last).seq,101)
+  assert.throws(()=>store.append(editor.token,pdfMessage(editor,101)),{status:507})
+})

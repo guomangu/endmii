@@ -145,22 +145,29 @@ function validate(db,port,members){
   check(!keys.has('guest') || accepted.has('guest'))
   check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const cursors=new Map()
-  let rich=false
+  let rich=false,pdf=false
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
     const role=roles.get(row.device)
     check(row.channel==='text' || comments && row.channel==='comment')
     check(role==='admin' || role==='editor' || role==='commenter' && row.channel==='comment')
     if(row.channel==='text' && row.seq===1){
-      check([1,2,3].includes(row.v))
+      check([1,2,3,5].includes(row.v))
       rich=row.v===3
-      if(rich) check(!cursors.has('comment'))
-    }else check(row.v===(rich ? 4 : 1))
+      pdf=row.v===5
+      if(rich || pdf) check(!cursors.has('comment'))
+    }else check(row.v===(pdf ? 6 : rich ? 4 : 1))
+    if(pdf){
+      check(row.seq<=101 && row.cipher.length<=65536 && /^[a-f0-9]{64}$/.test(row.operation))
+      const bytes=Buffer.from(row.cipher,'base64')
+      check(bytes.length>=29 && bytes.toString('base64')===row.cipher)
+      if(row.v===6) check(parseInt(row.operation.slice(0,8),16)===row.seq-1)
+    }
     check(row.seq===(cursors.get(row.channel)??0)+1 && verifyMessage(row,keys.get(row.device)))
     cursors.set(row.channel,row.seq)
   }
   if(hasSnapshots(db)){
     for(const row of db.prepare('SELECT * FROM snapshots').iterate()){
-      check(row.channel==='text' && row.v===1 && row.epoch>=1 && row.epoch<=docs[0].epoch &&
+      check(!pdf && row.channel==='text' && row.v===1 && row.epoch>=1 && row.epoch<=docs[0].epoch &&
         row.frontier>0 && row.frontier<=cursors.get('text') && row.cipher.length<=900000 &&
         ['admin','editor'].includes(roles.get(row.device)) && verifySnapshot(row,keys.get(row.device)))
     }
