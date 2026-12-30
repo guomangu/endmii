@@ -39,3 +39,5 @@ Le test HTTP ouvre aussi un relais sans configuration S3 pour contrôler la lect
 ## Éditeur dans Chromium
 
 [editor.mjs](editor.mjs) prépare avec esbuild les trois ressources de l’interface existante et lance le relais en mode navigateur. [profiles.mjs](profiles.mjs) crée un fournisseur fictif et des kits de test hors de la racine servie. [editor-flow.mjs](editor-flow.mjs) exerce la connexion et l’édition depuis les commandes visibles. Utiliser la [recette interactive](../README.md#essayer-léditeur) pour reproduire le parcours manuellement.
+
+La [recette de session](oidc.mjs) vérifie que deux connexions du même appareil restent indépendantes, y compris après deux fermetures du même jeton. Le [parcours visible](editor-flow.mjs) contrôle le verrouillage hors ligne, la reprise des opérations chiffrées après authentification et le retour dans l’historique. Voir les [limites de reprise](../README.md#fermeture-et-reprise).
