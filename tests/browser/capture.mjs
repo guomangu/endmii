@@ -18,25 +18,30 @@ function checkFields(nodes,{attr,pattern,mark}){
   return true
 }
 
-// Playwright installs its own highlights immediately before capture. Paint
-// the same rectangles in advance so their visibility is independent of the
-// compositor frame in which the native highlights first appear.
+// Glyphs can extend past a field's border. Clip all sensitive ink and paint
+// two extra CSS pixels outside each rounded edge before Playwright adds its
+// native highlights. Keep the margin even for fractional layout coordinates.
 function prepareLayer({nodes,color}){
+  const margin=2
+  const expectedColor='rgb('+color.slice(1).match(/../g).map(pair=>parseInt(pair,16)).join(', ')+')'
   const host=document.createElement('div')
   const shadow=host.attachShadow({mode:'closed'})
   host.setAttribute('aria-hidden','true')
   host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important;overflow:visible!important'
   const entries=nodes.map(node=>{
     const rect=node.getBoundingClientRect()
+    const x=Math.floor(rect.left)-margin
+    const y=Math.floor(rect.top)-margin
+    const cover={x,y,width:Math.ceil(rect.right)+margin-x,height:Math.ceil(rect.bottom)+margin-y}
     const box=document.createElement('div')
     box.style.position='absolute'
-    box.style.left=rect.x+'px'
-    box.style.top=rect.y+'px'
-    box.style.width=rect.width+'px'
-    box.style.height=rect.height+'px'
+    box.style.left=x+'px'
+    box.style.top=y+'px'
+    box.style.width=cover.width+'px'
+    box.style.height=cover.height+'px'
     box.style.backgroundColor=color
     shadow.append(box)
-    return {node,rect,box}
+    return {node,rect,cover,box}
   })
   if(entries.length) document.documentElement.append(host)
   function same(a,b){
@@ -44,11 +49,14 @@ function prepareLayer({nodes,color}){
   }
   return {
     remove:()=>host.remove(),
-    valid:()=>entries.every(({node,rect,box})=>{
-      if(!box.isConnected || !node.isConnected || getComputedStyle(node).opacity!=='0') return false
-      if(!same(rect,node.getBoundingClientRect()) || !same(rect,box.getBoundingClientRect())) return false
-      return getComputedStyle(host).opacity==='1' && getComputedStyle(box).visibility==='visible' &&
-        /^rgb\(\d+, \d+, \d+\)$/.test(getComputedStyle(box).backgroundColor)
+    valid:()=>entries.every(({node,rect,cover,box})=>{
+      if(!box.isConnected || !node.isConnected) return false
+      const field=getComputedStyle(node)
+      if(field.opacity!=='0' || field.clipPath!=='inset(50%)') return false
+      if(!same(rect,node.getBoundingClientRect()) || !same(cover,box.getBoundingClientRect())) return false
+      const paint=getComputedStyle(box)
+      return getComputedStyle(host).opacity==='1' && paint.visibility==='visible' &&
+        paint.opacity==='1' && paint.backgroundColor===expectedColor
     })
   }
 }
@@ -67,8 +75,11 @@ export async function captureScreen(page,options={}){
   ]
   const attr='data-guuu-mask-'+crypto.randomUUID()
   const marked=page.locator('['+attr+']')
-  const rule='['+attr+']{opacity:0!important;transition:none!important}'
+  const rule='['+attr+']{opacity:0!important;clip-path:inset(50%)!important;transition:none!important}'
   const {path,...settings}=options
+  const color=settings.maskColor??'#FF00FF'
+  requireMask(typeof color==='string' && /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(color))
+  settings.maskColor=color.length===4 ? color.replace(/[a-f0-9]/gi,'$&$&') : color
   if(!settings.type && path && /\.jpe?g$/i.test(path)) settings.type='jpeg'
   const style=await page.addStyleTag({content:rule})
   let layer
@@ -87,7 +98,7 @@ export async function captureScreen(page,options={}){
     // A single native mask locator covers all frozen targets in one pass.
     const nodes=await marked.elementHandles()
     try{
-      layer=await page.evaluateHandle(prepareLayer,{nodes,color:settings.maskColor??'#F0F'})
+      layer=await page.evaluateHandle(prepareLayer,{nodes,color:settings.maskColor})
     }finally{
       await Promise.all(nodes.map(node=>node.dispose()))
     }
