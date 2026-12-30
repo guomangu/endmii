@@ -17,6 +17,16 @@
     <label for="kit">Kit de cet appareil · JSON</label>
     <input type="file" id="kit" accept=".json,application/json" aria-describedby="warning">
     <p id="warning">Le kit contient des clés privées. Gardez-le sur votre appareil et utilisez uniquement des données fictives.</p>
+    <aside>
+      <h2>Invitation de Camille-test</h2>
+      <p>Valable 15 minutes, à usage unique. Acceptez pour lire et commenter, puis demandez votre kit.</p>
+      <label for="guest-identity">Identité privée de test</label>
+      <input type="file" id="guest-identity" accept=".json">
+      <label for="invitation">Invitation reçue</label>
+      <input type="file" id="invitation" accept=".json">
+      <button id="accept">Accepter l’invitation</button>
+      <p id="accept-status" role="status"></p>
+    </aside>
   </section>
   <p id="status" role="status">En attente d’un kit de test.</p>
   <section id="workspace" hidden>
@@ -78,7 +88,19 @@
     <p>Les auteurs créent un instantané toutes les dix opérations synchronisées. À la réouverture, le navigateur vérifie une preuve locale ou relit le journal conservé.</p>
     <aside id="admin" hidden>
       <h2>Gestion des accès</h2>
-      <p>Après le retrait de Bob, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>
+      <div id="invites" hidden>
+        <h3>Inviter Camille-test à commenter</h3>
+        <p>Invitation valable 15 minutes. Gardez le fichier pour annuler avant acceptation, même après reprise du relais persistant. Transmettez le kit guest-1.json seulement après acceptation.</p>
+        <label for="guest-public">Clé publique de Camille-test</label>
+        <input type="file" id="guest-public" accept=".json">
+        <button id="invite">Créer une invitation</button>
+        <label for="cancel-file">Invitation à annuler</label>
+        <input type="file" id="cancel-file" accept=".json">
+        <button id="cancel-invite">Annuler l’invitation</button>
+        <p id="invite-status" role="status"></p>
+        <button id="revoke-guest">Révoquer Camille-test</button>
+      </div>
+      <p>Après un retrait, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>
       <button id="revoke">Révoquer Bob</button>
     </aside>
   </section>
