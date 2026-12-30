@@ -58,7 +58,7 @@ Le [secours des journaux structurés](team/README.md#secours-des-journaux-struct
 
 Les [tests de fiabilité Linux](browser/README.md#fiabilité-linux) couvrent la reprise du port des profils persistants et les captures masquées sous charge.
 
-Le [journal PostgreSQL](../collaboration/README.md) possède un job distinct, reproductible avec `bash collaboration/check.sh`.
+Le [journal PostgreSQL et son relais Axum](../collaboration/README.md) possède un job distinct, reproductible avec `bash collaboration/check.sh`.
 
 Depuis la racine, `bash tests/ci.sh` utilise par défaut les caches locaux Cargo et npm, Chromium déjà installé pour Playwright et la base locale RustSec. Le script réinstalle les dépendances npm verrouillées, construit Vue, vérifie le formatage, compile, lance Clippy et les tests Rust des deux projets, puis contrôle l’aperçu sur le port local 1420 et audite les trois verrous Rust. Laisser ce port libre. Sous Linux, si `dbus-run-session` est installé, le script ajoute le test MPRIS normalement ignoré sur un bus privé. Il ne faut jamais le lancer sur le bus de session de l’utilisateur. Pour le reproduire isolément, exécuter `dbus-run-session -- env GUUU_ISOLATED_MPRIS=1 cargo test --manifest-path desktop/Cargo.toml --locked -j2 mpris::tests::isolated_bus -- --ignored --exact`. Les autres tests ignorés restent exclus.
 
