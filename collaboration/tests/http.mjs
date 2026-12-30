@@ -88,12 +88,13 @@ function post(route,token,body,extra={}) {
     req.end(wire)
   })
 }
-const sent=[]
+const sent=[], cursors=[]
 async function request(route,token,body) {
   const {status,data}=await post(route,token,body)
   confidential(data)
   if(status!==200) throw Object.assign(Error('Refus HTTP '+status),{status})
   if(route==='append')sent.push(body)
+  if(route==='pull')cursors.push([body.channel,body.after])
   return JSON.parse(data)
 }
 async function refused(route,token,body,codes,headers) {
@@ -126,6 +127,12 @@ await withServer(async()=>{
     await refused('append',b.token,{...unauthorized,signature:await signMessage(unauthorized,b.privateKey)},[403])
     await refused('append',a.token,{...first,operation:random()},[403])
     await refused('pull',random(),pull,[401])
+    await refused('pull',a.token,pull,[415],{'content-type':'text/plain'})
+    await refused('pull',a.token,{...pull,after:Number.MAX_SAFE_INTEGER+1},[400])
+    await refused('pull',a.token,{...pull,doc:'x'.repeat(2049)},[413])
+    await refused('append',b.token,{...comment,cipher:'A'.repeat(18004)},[400])
+    await refused('append',a.token,{...first,cipher:'A'.repeat(900004)},[400])
+    await refused('append',a.token,{...first,cipher:'A'.repeat(902049)},[413])
     await refused('pull',b.token,pull,[401,403])
     await refused('pull',a.token,{...pull,org:'httpother'},[401,403])
     await refused('pull',a.token,{...pull,subject:'u_alpha'},[400,422])
@@ -136,8 +143,10 @@ await withServer(async()=>{
 await withServer(async()=>{
   const fresh=client(a)
   try{
+    cursors.length=0
     await fresh.sync()
     await fresh.syncComments()
+    assert.deepEqual(cursors,[['text',0],['text',1],['comment',0],['comment',1]])
     assert.equal(fresh.text,text)
     assert.equal(fresh.after,1)
     assert.equal(fresh.comments.length,1)
