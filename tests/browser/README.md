@@ -264,6 +264,8 @@ Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rebuild
 
 Lancer aussi `node tests/browser/team-rebuild.mjs --rescue`. Cette variante crée un fichier de secours chiffré puis supprime les kits et le relais temporaires. Elle vérifie le refus d’un mauvais mot de passe, relit les révisions et les commentaires depuis l’archive, puis contrôle la provenance et l’édition sur un profil vierge. Le secret de test aléatoire est transmis uniquement sur l’entrée standard. La CI exécute les deux parcours.
 
+Lancer `TMPDIR=/tmp node tests/browser/team-structured.mjs` pour le [projet partagé](team-structured.mjs). Après révocation et rotation, Alice complète la tâche. Le scénario supprime les kits et le relais temporaires puis relit le projet, le jalon, l’agenda, la description et les commentaires signés depuis l’archive et le secours chiffré. Il vérifie aussi le refus du mauvais secret et de l’écrasement du JSON privé.
+
 ## Navigation entre notes personnelles et équipe
 
 Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/team-portable.mjs`. Le [parcours mobile](team-portable.mjs) vérifie que le mode personnel seul masque la navigation vers l’équipe. En mode partagé, il refuse de quitter une saisie en cours, retrouve le brouillon après déverrouillage et vérifie les retours par l’historique du navigateur. Après arrêt du relais d’équipe, la publication personnelle doit rester disponible.
