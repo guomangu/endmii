@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T20:56:07+01:00_
+_Dernière mise à jour : 2026-12-30T21:00:51+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Coédition structurée des documents riches** (`IN_PROGRESS` — 2026-12-30T20:56:07+01:00)
-  - Partager des documents structurés entre profils en conservant le chiffrement et les droits, avec convergence des changements concurrents.
+- [ ] **Cloud · Transfert des documents riches** (`IN_PROGRESS` — 2026-12-30T21:00:51+01:00)
+  - Copier entre Notes et Équipe les structures compatibles sans perte ni écrasement, avec contrôle des droits et reprise.
