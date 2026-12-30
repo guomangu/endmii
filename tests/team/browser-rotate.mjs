@@ -74,6 +74,55 @@ function validate(kits,n,admin){
   check(names.has('admin'))
 }
 
+// Verify every signed epoch up to the independent backup witness. Reject an
+// interrupted rotation or any evidence of a newer generation, even if both
+// the server snapshot and the witness file were rolled back together.
+export function backupAdmin(kitsDir,epoch,historical=false){
+  const files=directory(kitsDir)
+  const admin=read(join(kitsDir,'admin-1.json'))
+  validate([admin],1,admin)
+  const publicKey=new Map(admin.authors).get('admin')
+  const seed=read(join(kitsDir,'relay.json')).find(row=>row.device==='admin')
+  check(seed.selective===true && seed.publicKey===publicKey && seed.token===admin.token &&
+    seed.org===admin.org && seed.space===admin.space && seed.doc===admin.doc &&
+    JSON.stringify(seed.members)===JSON.stringify(admin.members))
+  check(Number.isInteger(epoch) && epoch>=1 && epoch<=admin.authors.length && epoch<=13)
+  const allowed=new Set(['.backup-lock','.backup-current.json','relay.json'])
+  for(const [id] of admin.authors){
+    check(typeof id==='string' && /^(?:admin|alice|bob|commenter|reader|guest|g_[a-f0-9]{16})$/.test(id))
+    allowed.add(basename(id,1))
+    if(id==='guest' || id.startsWith('g_')){
+      allowed.add(id+'-public.json')
+      allowed.add(id+'-identity.json')
+      if(id.startsWith('g_')) for(let i=2;i<=epoch;i++) allowed.add(basename(id,i))
+    }
+  }
+  let prior=admin
+  for(let n=2;n<=epoch;n++){
+    const dest=join(kitsDir,'epoch-'+n)
+    allowed.add('epoch-'+n)
+    allowed.add(receipt(n))
+    const names=directory(dest).sort()
+    check(names.length<=admin.authors.length)
+    const issued=names.map(file=>{
+      const kit=read(join(dest,file))
+      check(file===basename(kit.device,n))
+      return kit
+    })
+    validate(issued,n,admin)
+    const signature=read(join(kitsDir,receipt(n)))
+    check(typeof signature==='string' && Buffer.from(signature,'base64').toString('base64')===signature &&
+      verify(null,signed(issued),publicKey,Buffer.from(signature,'base64')))
+    const current=issued.find(kit=>kit.device==='admin')
+    check(current.token===admin.token && current.privateKey===admin.privateKey)
+    for(const field of channels)
+      check(JSON.stringify(current[field].slice(0,-1))===JSON.stringify(prior[field]))
+    prior=current
+  }
+  if(!historical) check(files.every(file=>allowed.has(file)))
+  return {doc:admin.doc,publicKey,privateKey:admin.privateKey}
+}
+
 export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=()=>{},issue=null){
   check(Number.isInteger(epoch) && epoch>=1 && epoch<=13)
   const state=browserState({directory:stateDir,create:false})
@@ -94,7 +143,7 @@ export function rotate(kitsDir,stateDir,epoch,beforeCommit=()=>{},beforePublish=
       base.push('guest')
     }
     check(next<=base.length+(members?.length??0))
-    const expected=['.pending-'+next,'relay.json',...base.map(d=>basename(d,1))]
+    const expected=['.pending-'+next,'.backup-current.json','relay.json',...base.map(d=>basename(d,1))]
     if(!members) expected.push('guest-public.json','guest-identity.json')
     const initial=base.map(device=>{
       const kit=read(join(kitsDir,basename(device,1)))
