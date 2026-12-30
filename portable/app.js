@@ -1286,7 +1286,7 @@ function driveLabPage(){
     Number(location.port)>0 && location.href===location.origin+'/drive-lab.html' &&
     import.meta.url===location.origin+'/app.js' &&
     Array.from(document.scripts).some(script=>script.type==='module' &&
-      script.getAttribute('src')==='.'+'/lab.js' && script.src===location.origin+'/lab.js' &&
+      script.src===location.origin+'/lab.js' &&
       script.dataset.driveLab==='v1')
 }
 export async function installDriveLab(){
