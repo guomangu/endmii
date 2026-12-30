@@ -198,6 +198,15 @@ async function exercise(browser){
   assert.equal((await finish(a,beforeRotation)).status,403)
   assert.equal((await finish(b,duringRotation)).status,403)
   assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam'"),'0')
+  // A valid device signature alone must not open a dedicated document,
+  // even if its login key was omitted or misconfigured by the provisioner.
+  const dedicated={...scope,doc:'scoped'}
+  sql("INSERT INTO documents(org,space,doc,scoped_login,document_slot) VALUES ('oidcteam','shared','scoped',true,1)")
+  const attempt=async()=>finish(a,await proof(a,await login(a),dedicated))
+  assert.equal((await attempt()).status,403)
+  sql("INSERT INTO document_logins SELECT org,'shared','scoped',device,public_key FROM devices WHERE org='oidcteam' AND device='alpha'")
+  assert.equal((await attempt()).status,403)
+  assert.equal(sql("SELECT count(*) FROM sessions WHERE org='oidcteam'"),'0')
   const good=await proof(a,await login(a))
   scenario='single use'
   const [x,y]=await Promise.all([finish(a,good),finish(a,good)])
