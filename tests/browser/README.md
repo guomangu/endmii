@@ -219,3 +219,7 @@ Après installation des dépendances navigateur, studio et équipe, lancer `node
 ## Commentaires ancrés
 
 Lancer `node tests/browser/team-comments.mjs` avec les mêmes dépendances que pour la coédition. Le [parcours](team-comments.mjs) contrôle les permissions, la conservation de l’ancrage après insertion, le détachement, les réponses et l’absence de commentaires dans le téléchargement TXT. Voir la [recette manuelle](../team/README.md#commentaires-ancrés).
+
+## Présence temporaire
+
+Avec les mêmes dépendances que la coédition, lancer `node tests/browser/team-presence.mjs`. Ce [parcours multi-profils](team-presence.mjs) vérifie le consentement, les positions, l’expiration sans réseau et la confidentialité du [canal temporaire](../team/README.md#présence-temporaire).
