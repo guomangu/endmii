@@ -260,8 +260,26 @@ node tests/team/browser-server.mjs --resume "$nouveau"
 
 Attendre la réussite de chaque commande. L’activation hors ligne exige l’attestation de gel, le témoin courant de moins de 24 heures, l’égalité exacte des octets restaurés et des reçus de rotation cohérents. Chaque capture porte une marque aléatoire distincte. Une rotation plus récente ou inachevée interdit l’activation. La validation durable consomme les deux témoins. La source reste en quarantaine. Sauvegarder le nouveau relais après reprise.
 
-Le verrou exclusif `.backup-lock` est commun à la sauvegarde, à la rotation et à la remise des kits. Après une interruption, ne pas supprimer aveuglément le verrou ni réutiliser les répertoires de destination. Vérifier les processus et les états hors ligne. Une coupure entre le gel et la signature, la perte des attestations ou un transfert expiré peuvent empêcher toute remise en service automatique. Le texte reste accessible avec les kits et l’archive signée. Ne jamais lever manuellement la quarantaine.
+### Reprendre un transfert interrompu
+
+Arrêter les relais concernés et conserver les dossiers et fichiers à leur emplacement initial. Le [journal de confiance](trust-lock.mjs) `.backup-guard.sqlite` conserve une étape signée par l’administrateur. Le verrou SQLite est commun aux sauvegardes, aux transferts, aux rotations et à la remise des kits. Le système le libère même après un arrêt brutal. Ne supprimer ni cette base ni son journal SQLite. L’ancien fichier `.backup-lock` entraîne un refus, sans suppression automatique.
+
+Si la source a été gelée mais que l’attestation n’a pas été écrite, reprendre avec les trois dossiers d’origine. La commande vérifie les empreintes, l’époque, le manifeste et la marque de gel inscrite dans la transaction de quarantaine. Elle ne gèle pas une source encore active.
+
+```bash
+node tests/team/browser-backup.mjs resume-transfer "$kits" "$etat" "$transfert"
+```
+
+Après succès, poursuivre par la restauration dans un dossier neuf, puis l’activation. Si l’activation a été réservée ou validée mais que la consommation des témoins a été interrompue, reprendre avec **la même destination**.
+
+```bash
+node tests/team/browser-backup.mjs resume-activate "$kits" "$nouveau"
+```
+
+La réservation est persistée avant la levée de quarantaine. La marque d’activation est validée dans la même transaction que la levée. Une reprise sur une destination déjà active termine le nettoyage sans l’activer de nouveau. Chaque commande peut être répétée à son étape. Les chemins, périphériques et numéros d’inode des fichiers concernés doivent rester identiques. Une autre copie, même du même transfert, reste en quarantaine. Ne jamais lancer un second relais pour contourner un refus.
+
+Ces commandes ne convertissent pas une sauvegarde ordinaire en transfert. Elles ne compensent pas un fichier détruit, un déplacement de dossier, l’absence de journal signé, une preuve périmée ou une interruption avant la validation du gel. Une copie intègre reste consultable hors ligne. Les transferts préparés avant l’introduction du journal et dépourvus de marque de gel ne peuvent pas être repris par ces commandes.
 
 **Pertes possibles.** Les modifications postérieures à la sauvegarde, les files locales, les brouillons et la présence ne sont pas récupérés. Les invitations en attente doivent être recréées. Un témoin local ne détecte ni le retour simultané de tout le poste de confiance et du relais à un état ancien, ni un retrait plus récent jamais enregistré sur ce poste. Le gel préalable empêche une nouvelle révocation sur la source officielle après émission de l’attestation. Il ne protège pas contre une autre copie active créée en dehors de ce parcours. Ne pas activer si la fraîcheur réelle est incertaine. Aucune garantie contre une horloge locale faussée ou un administrateur compromis.
 
-Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive 0,26 s de sauvegarde, 0,18 s de transfert, 0,18 s de restauration, 0,20 s d’activation puis 1,01 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.
+Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive 0,17 s de sauvegarde, 0,16 s de reprise du transfert, 0,17 s de restauration, 0,25 s de reprise de l’activation puis 1,04 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.
