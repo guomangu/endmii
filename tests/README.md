@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+Le [prévol DOCX](docx/README.md) reconnaît les formats et compare deux copies sans extraction ni conversion. La CI teste le corpus synthétique avec `python3 -B -m unittest discover -s tests/docx`.
+
 Le [guide des pilotes](CLOUD_PILOTES.md) regroupe les commandes de lancement et de reprise. La [qualification locale](CLOUD_QUALIFICATION.md) sépare mesures, simulations et cibles encore non vérifiées.
 
 Le [studio](studio/README.md) couvre le projet, les échéances, le modèle riche et la copie PDF annotée dans un cadre isolé. Les recettes Node et Chromium sont incluses dans `ci.sh`.
