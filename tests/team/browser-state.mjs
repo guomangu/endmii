@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import {closeSync,constants,lstatSync,mkdirSync,openSync,readdirSync,realpathSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {verifyMessage} from './signatures.mjs'
+import {verifyMessage,verifySnapshot} from './signatures.mjs'
 
 const filename='team.sqlite'
 const validPort=port=>Number.isInteger(port) && port>=1024 && port<=65535
@@ -46,6 +46,10 @@ function prepareFile(directory,create){
   return pathToFileURL(file).href+'?mode=rw'
 }
 
+function hasSnapshots(db){
+  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshots'").get()
+}
+
 function fingerprint(db,port){
   const hash=createHash('sha256')
   const add=value=>hash.update(JSON.stringify(value))
@@ -57,6 +61,9 @@ function fingerprint(db,port){
     'SELECT * FROM devices ORDER BY device',
     'SELECT signature,seq,channel FROM messages ORDER BY channel,seq'
   ]) for(const row of db.prepare(sql).iterate()) add(row)
+  if(hasSnapshots(db)){
+    for(const row of db.prepare('SELECT signature,frontier FROM snapshots ORDER BY generation,channel').iterate()) add(row)
+  }
   return hash.digest('hex')
 }
 
@@ -76,6 +83,13 @@ function validate(db,port){
     check(row.seq===(cursors.get(row.channel)??0)+1 && verifyMessage(row,keys.get(row.device)))
     cursors.set(row.channel,row.seq)
   }
+  if(hasSnapshots(db)){
+    for(const row of db.prepare('SELECT * FROM snapshots').iterate()){
+      check(row.channel==='text' && row.v===1 && row.epoch>=1 && row.epoch<=docs[0].epoch &&
+        row.frontier>0 && row.frontier<=cursors.get('text') && row.cipher.length<=900000 &&
+        ['admin','alice','bob'].includes(row.device) && verifySnapshot(row,keys.get(row.device)))
+    }
+  }
   const metadata=db.prepare('SELECT * FROM browser_state LIMIT 2').all()
   check(metadata.length===1 && validPort(port) && metadata[0].port===port &&
     metadata[0].checksum===fingerprint(db,port))
@@ -83,7 +97,8 @@ function validate(db,port){
 
 function quota(db){
   const {count,size}=db.prepare('SELECT count(*) AS count,coalesce(sum(length(cipher)),0) AS size FROM messages').get()
-  if(count>4096 || size>32*1024*1024) throw Object.assign(Error('Quota du laboratoire atteint.'),{status:507})
+  const extra=hasSnapshots(db)?db.prepare('SELECT coalesce(sum(length(cipher)),0) AS n FROM snapshots').get().n:0
+  if(count>4096 || size+extra>32*1024*1024) throw Object.assign(Error('Quota du laboratoire atteint.'),{status:507})
 }
 
 // These hooks run inside openStore's exclusive connection. A mutation and its

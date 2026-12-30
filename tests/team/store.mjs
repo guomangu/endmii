@@ -1,7 +1,7 @@
 // Isolated laboratory only. The relay never receives decryption keys.
 import {DatabaseSync} from 'node:sqlite'
 import {createHash,createPublicKey} from 'node:crypto'
-import {verifyAcceptance,verifyMessage} from './signatures.mjs'
+import {verifyAcceptance,verifyMessage,verifySnapshot} from './signatures.mjs'
 
 const roles=['reader','commenter','editor','admin']
 const channels=['text','comment']
@@ -189,6 +189,62 @@ export function openStore(path,persistence){
     })
   }
 
+  function hasSnapshots(){
+    return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshots'").get()
+  }
+
+  function snapshot(token,body){
+    envelope(body,'channel','frontier','v','cipher','signature')
+    return authorized(token,body,(keys,{role,blocked,publicKey})=>{
+      const {device,epoch,generation,channel,frontier,v,cipher,signature}=body
+      check(role==='admin' || role==='editor',403)
+      check(!blocked,409)
+      integer(frontier)
+      check(channel==='text' && v===1 && typeof cipher==='string' && cipher.length<=900000)
+      const bytes=Buffer.from(cipher,'base64')
+      check(bytes.length>=29 && bytes.toString('base64')===cipher)
+      verified(()=>verifySnapshot(body,publicKey))
+      const group=[...keys,generation,channel]
+      const {total,head}=db.prepare(`SELECT count(*) AS total,max(seq) AS head FROM messages WHERE ${stream}`).get(...group)
+      check(frontier===head && total===head,409)
+      // Keep the original v2 schema intact until the first authorized write.
+      // A failed insert or quota check also rolls back this schema change.
+      if(!hasSnapshots()) db.exec(`CREATE TABLE snapshots(
+        org TEXT NOT NULL, space TEXT NOT NULL, doc TEXT NOT NULL, generation INTEGER NOT NULL,
+        channel TEXT NOT NULL CHECK(channel='text'), frontier INTEGER NOT NULL CHECK(frontier>0),
+        device TEXT NOT NULL, epoch INTEGER NOT NULL, v INTEGER NOT NULL CHECK(v=1),
+        cipher TEXT NOT NULL, signature TEXT NOT NULL,
+        PRIMARY KEY(org,space,doc,generation,channel),
+        FOREIGN KEY(org,space,doc,device) REFERENCES devices,
+        FOREIGN KEY(org,space,doc,generation,channel,frontier) REFERENCES messages
+      ) STRICT`)
+      const previous=db.prepare(`SELECT frontier,epoch,signature FROM snapshots WHERE ${stream}`).get(...group)
+      if(previous){
+        check(previous.frontier<=frontier && previous.epoch<=epoch,409)
+        if(previous.frontier===frontier && previous.epoch===epoch){
+          check(previous.signature===signature,409)
+          return {frontier}
+        }
+      }
+      db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+        .run(...group,frontier,device,epoch,v,cipher,signature)
+      return {frontier}
+    })
+  }
+
+  function latest(token,body){
+    envelope(body,'channel')
+    return authorized(token,body,keys=>{
+      const {generation,channel,epoch}=body
+      check(channel==='text')
+      if(!hasSnapshots()) return {snapshot:null}
+      const row=db.prepare(`SELECT s.* FROM snapshots s JOIN devices d USING(org,space,doc,device)
+        WHERE ${stream} AND epoch=? AND d.revoked=0 AND d.role IN ('admin','editor')`)
+        .get(...keys,generation,channel,epoch)
+      return {snapshot:row??null}
+    })
+  }
+
   function revoke(token,body){
     envelope(body,'target')
     return authorized(token,body,(keys,{role,epoch})=>{
@@ -280,5 +336,5 @@ export function openStore(path,persistence){
       return {blocked:true}
     })
   }
-  return {close:()=>db.close(),seed,append,pull,revoke,rotate,invite,cancel,accept,reconcileRestore}
+  return {close:()=>db.close(),seed,append,pull,snapshot,latest,revoke,rotate,invite,cancel,accept,reconcileRestore}
 }
