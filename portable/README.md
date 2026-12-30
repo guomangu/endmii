@@ -609,4 +609,5 @@ Le [projet partagé](team/README.md#projet-partagé) permet de retrouver les tâ
 
 L’[agenda partagé](team/README.md#agenda-partagé) ajoute les séries et leurs exceptions aux échéances du projet local de test.
 L’[organisation du projet](team/README.md#organisation-du-projet) couvre les sous-tâches, dépendances, discussions et archives.
+Le [tableau et ses jalons](team/README.md#tableau-et-jalons) partagent l’ordre des cartes et des colonnes.
 Les [rappels des participants](team/README.md#participants-et-rappels-locaux) se règlent par onglet.

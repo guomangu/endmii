@@ -126,3 +126,11 @@ Ouvrir une tâche et choisir sa tâche parente ou les tâches dont elle dépend.
 La discussion appartient à la tâche. Un commentaire publié affiche l’appareil signataire. Cette identité de test ne certifie pas l’identité civile de son auteur. Un commentaire avance la révision de la tâche. Vérifier la version affichée avant de reprendre une modification concurrente. Limites de 128 commentaires par tâche et 4 096 unités UTF-16 par commentaire.
 
 Seul un administrateur peut archiver le projet ou le rouvrir. Après archivage, les tâches, discussions, descriptions et événements restent consultables. Le relais refuse leur modification, même depuis un onglet qui n’a pas encore actualisé l’affichage. Conserver séparément les saisies non publiées avant fermeture. Utiliser des clients à jour pour relire ces opérations.
+
+### Tableau et jalons
+
+Dans le tableau, saisir une carte par sa poignée et la déposer à la position voulue, y compris dans une autre colonne. Au clavier, utiliser Tab puis Entrée sur les boutons de déplacement de la carte ou de la colonne. Le déplacement change ensemble la position et, si nécessaire, l’état. Le classement des colonnes est commun au projet.
+
+Créer un jalon en saisissant son nom, sa date et les tâches à suivre. La date du jalon ne modifie pas les échéances individuelles. La progression est recalculée à partir des tâches terminées. Une même tâche peut contribuer à plusieurs jalons. Limites de 128 jalons, 512 unités UTF-16 par nom et 45 000 octets de JSON pour le tableau et ses associations.
+
+Seuls les éditeurs et administrateurs d’un projet ouvert peuvent publier. Si le projet a changé, vérifier la nouvelle position et les tâches concernées avant de renouveler l’action. Les anciens projets s’ouvrent dans l’ordre À faire, En cours, Terminée, sans jalon. Le laboratoire intègre [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) depuis les dépendances verrouillées.
