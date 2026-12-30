@@ -27,7 +27,7 @@ function provision(host,keys,issuer){
   assert.equal(process.env.PGDATA,host+'/data')
   assert.equal(sql("SELECT current_setting('data_directory'),current_setting('listen_addresses'),inet_server_addr() IS NULL"),host+'/data||t')
   mkdirSync(keys,{mode:0o700})
-  const created=spawnSync(process.execPath,[fileURLToPath(new URL('../../tests/team/browser-kits.mjs',import.meta.url)),stage],
+  const created=spawnSync(process.execPath,[fileURLToPath(new URL('../../tests/team/browser-kits.mjs',import.meta.url)),'--selective',stage],
     {stdio:'ignore',timeout:10000})
   assert.equal(created.status,0,'Kits indisponibles')
   try{
@@ -36,6 +36,8 @@ function provision(host,keys,issuer){
       const name=device+'-1.json'
       const kit=JSON.parse(readFileSync(stage+'/'+name,'utf8'))
       delete kit.token
+      delete kit.selective
+      kit.activeDevices=devices
       assert(kit.org==='atelier' && kit.space==='essai' && kit.device===device && /^[a-f0-9]{64}$/.test(kit.doc))
       const role=['admin','reader'].includes(device)?device:'editor'
       assert.equal(kit.role,role)
@@ -105,7 +107,8 @@ export async function profiles(){
   const keys=process.env.PGHOST+'/profile-kits'
   try{provision(process.env.PGHOST,keys,issuer)}catch(error){server.close();throw error}
   return {issuer,jwks,keys,bind(url){
-    assert(!redirect && /^http:\/\/127\.0\.0\.1:\d+$/.test(url))
+    assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
+    codes.clear()
     redirect=url+'/login/callback'
   },async close(){
     codes.clear()
