@@ -79,6 +79,26 @@ async function scenario(){
   }finally{page.screenshot=original}
   assert.equal(await page.locator('[data-private]').evaluate(node=>node.style.getPropertyPriority('opacity')),'important')
   await clean()
+  // An element inserted during paint must invalidate the in-memory result.
+  // Never forward a path to the browser, including in the failure case.
+  await page.locator('[data-private]').evaluate(node=>node.style.removeProperty('opacity'))
+  let painted=false
+  page.screenshot=async options=>{
+    assert.ok(!Object.hasOwn(options,'path'))
+    const bytes=await original.call(page,options)
+    painted=true
+    await page.evaluate(()=>{
+      const late=document.createElement('input')
+      late.value='#pair=late'
+      document.body.append(late)
+    })
+    return bytes
+  }
+  try{
+    await assert.rejects(captureScreen(page,{path:'invalid\0.png'}),/Masquage incomplet|capture refusée/i)
+    assert.ok(painted)
+  }finally{page.screenshot=original}
+  await clean()
   await page.close()
   async function clean(){
     assert.equal(await page.locator('style').count(),styles)
