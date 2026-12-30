@@ -96,11 +96,15 @@ try{
   await select(a,text+'…')
   assert.equal(await a.locator('#compare').isVisible(),false)
 
-  // Force a genuine quota failure in a separate Chromium context.
+  // Inject the browser quota exception at the actual IDB write, without filling the disk.
   await change(a,'Dernier brouillon confirmé')
-  const cdp=await first.newCDPSession(a)
-  await cdp.send('Storage.overrideQuotaForOrigin',{origin:lab.url,quotaSize:1024})
   await a.evaluate(()=>{
+    const put=IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put=function(...args){
+      if(this.name!=='drafts') return put.apply(this,args)
+      IDBObjectStore.prototype.put=put
+      throw new DOMException('Limite de test','QuotaExceededError')
+    }
     const area=document.querySelector('#editor')
     area.value='X'.repeat(1024*1024)
     area.dispatchEvent(new Event('input'))
@@ -108,7 +112,7 @@ try{
   await a.waitForSelector('#status[data-error=true]')
   assert.match(await a.textContent('#status'),/brouillon non enregistré/i)
   assert.equal((await a.inputValue('#editor')).length,1024*1024)
-  await cdp.send('Storage.overrideQuotaForOrigin',{origin:lab.url})
+  assert.match(await a.textContent('#status'),/quota/i)
   await a.click('#lock')
   await a.locator('#password').waitFor()
   assert.equal(await a.inputValue('#editor'),'')
