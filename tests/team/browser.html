@@ -18,8 +18,8 @@
     <input type="file" id="kit" accept=".json,application/json" aria-describedby="warning">
     <p id="warning">Le kit contient des clés privées. Gardez-le sur votre appareil et utilisez uniquement des données fictives.</p>
     <aside>
-      <h2>Invitation de Camille-test</h2>
-      <p>Valable 15 minutes, à usage unique. Acceptez pour lire et commenter, puis demandez votre kit.</p>
+      <h2>Invitation nominative</h2>
+      <p>Valable 15 minutes, à usage unique. Après acceptation, demandez votre kit individuel.</p>
       <label for="guest-identity">Identité privée de test</label>
       <input type="file" id="guest-identity" accept=".json">
       <label for="invitation">Invitation reçue</label>
@@ -89,11 +89,16 @@
     <aside id="admin" hidden>
       <h2>Gestion des accès</h2>
       <div id="invites" hidden>
-        <h3>Inviter Camille-test à commenter</h3>
-        <p>Invitation valable 15 minutes. Gardez le fichier pour annuler avant acceptation, même après reprise du relais persistant. Transmettez le kit guest-1.json seulement après acceptation.</p>
-        <label for="guest-public">Clé publique de Camille-test</label>
+        <h3>Inviter un membre</h3>
+        <p>Invitation valable 15 minutes. Gardez le fichier pour annuler avant acceptation, même après reprise du relais persistant. Transmettez le kit individuel seulement après acceptation.</p>
+        <label for="guest-public">Carte publique du destinataire</label>
         <input type="file" id="guest-public" accept=".json">
         <button id="invite">Créer une invitation</button>
+        <div id="issue-help" hidden>
+          <p>Après acceptation, arrêtez le relais. Utilisez les chemins absolus des dossiers de kits et d’état, et l’identifiant DEVICE du membre choisi.</p>
+          <code id="issue-command"></code>
+          <p>Relancez avec <code>node tests/team/browser-server.mjs --resume DIR_ETAT</code> et remettez le nouveau kit au seul destinataire.</p>
+        </div>
         <label for="cancel-file">Invitation à annuler</label>
         <input type="file" id="cancel-file" accept=".json">
         <button id="cancel-invite">Annuler l’invitation</button>
@@ -102,7 +107,7 @@
       </div>
       <div id="roster" hidden>
         <h3>Retirer un appareil</h3>
-        <p>Après l’arrivée de Camille-test, actualisez la liste. Un retrait bloque les écritures jusqu’à la rotation des clés. Les anciennes copies restent lisibles.</p>
+        <p>Après l’arrivée d’un membre, actualisez la liste. Un retrait bloque les écritures jusqu’à la rotation des clés. Les anciennes copies restent lisibles.</p>
         <button id="roster-refresh">Actualiser les accès</button>
         <p id="roster-status" role="status"></p>
         <label for="roster-target">Appareil à retirer</label>
