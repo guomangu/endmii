@@ -50,3 +50,15 @@ export function signAcceptance(body,token,privateKey) {
 export function verifyAcceptance(body,token,publicKey) {
   return valid(() => acceptance(body,token),body?.proof,publicKey)
 }
+
+function snapshot({org,space,doc,device,epoch,generation,frontier,channel,v,cipher}) {
+  return payload('GUUU-team-snapshot-v1',[org,space,doc,device,epoch,generation,frontier,channel,v,cipher])
+}
+
+export function signSnapshot(body,privateKey) {
+  return signed(snapshot(body),privateKey)
+}
+
+export function verifySnapshot(body,publicKey) {
+  return valid(() => snapshot(body),body?.signature,publicKey)
+}
