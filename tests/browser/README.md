@@ -199,6 +199,8 @@ Lancer `node tests/browser/team-project.mjs` pour le [projet partagé](team-proj
 
 Lancer `node tests/browser/team-advanced.mjs` pour les [relations entre tâches](team-advanced.mjs). Quatre profils vérifient le refus d’un cycle mixte, la progression et le commentaire attribué. L’archivage impose la lecture seule au projet et à l’agenda, conserve la saisie ouverte et persiste pour un profil neuf. Après désarchivage, la saisie peut être publiée.
 
+Lancer `node tests/browser/team-board.mjs` pour le [tableau et les jalons](team-board.mjs). Le test déplace les cartes par glisser-déposer et au clavier, réordonne les colonnes et suit un jalon daté sur deux tâches. Il vérifie les droits du lecteur puis retrouve le tableau archivé sur un profil neuf avant désarchivage.
+
 Lancer `node tests/browser/team-calendar.mjs` pour l’[agenda partagé](team-calendar.mjs). Deux auteurs vérifient les séries de mars et octobre à Paris, une occurrence déplacée, les journées entières, un conflit et la fusion ICS sans doublon. Un lecteur et un profil neuf retrouvent les événements et l’échéance de tâche.
 
 Lancer `node tests/browser/team-reminders.mjs` pour les [rappels locaux](team-reminders.mjs). Quatre profils à horloge contrôlée vérifient une occurrence déplacée, les participants ICS, le choix individuel des rappels, la reprise après coupure, l’acquittement local, le verrouillage et le retrait des droits.
