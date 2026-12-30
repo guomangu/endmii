@@ -132,6 +132,12 @@ Dans le laboratoire de synchronisation, publier le brouillon puis choisir une r�
 
 [Le transfert](team-transfer.js) chiffre sous une clé indépendante le nom, le format TXT ou Markdown, la révision et son texte UTF-8 normalisé en LF sans BOM. Limites de 64 000 unités UTF-16 et 512 Kio par fichier. La source reste intacte. Aucune clé du profil, aucun historique, brouillon ou contenu de branche ne suit la copie. Pour préserver les octets d’origine, utiliser la sauvegarde documentaire.
 
+### Retour d’une note TXT ou Markdown
+
+Dans [Équipe sous Axum](../../collaboration/README.md#essayer-léditeur), sélectionner le bon document et attendre la synchronisation. Avec un rôle éditeur ou administrateur, exporter une copie chiffrée sous un secret de transfert distinct de celui des Notes. Dans « Importer un document d’équipe », choisir ce fichier `.guuu`, contrôler le format et le texte puis confirmer. Le mot de passe du profil personnel est refusé pour les retours texte et riches.
+
+La nouvelle note `Copie équipe.txt` ou `Copie équipe.md` contient uniquement le texte partagé, en UTF-8 avec fins de ligne LF. Le fichier chiffré contient aussi un identifiant aléatoire de copie et le format. Aucun kit, droit, commentaire ou historique ne suit. La direction et la provenance Équipe distinguent ces imports de ceux du Drive. Reprendre avec le même fichier après une interruption. Un nouvel export crée une autre copie. Ces transferts de fichiers fonctionnent entre deux origines locales indépendantes.
+
 ### Transfert riche dans les deux sens
 
 Depuis une révision publiée dans les notes synchronisées, utiliser le même parcours d’export. La copie contient le titre et les blocs dans leur ordre. Un éditeur ou administrateur ouvre le fichier dans une équipe vierge et vérifie l’aperçu avant confirmation. La création est atomique. En cas de réponse perdue, rouvrir le kit pour vérifier la création avant de réessayer.
