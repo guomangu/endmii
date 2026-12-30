@@ -118,3 +118,9 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #agenda-save,#agenda-import,#agenda-new{background:#126151;color:white}
 #agenda-timeline button,#agenda-conflict button{margin:3px 6px 3px 0}
 .agenda-event p{margin:0 0 6px;color:#173934}
+#agenda-local{margin:1rem 0;padding:14px;background:#eef5f0;border-radius:12px;overflow-wrap:anywhere}
+#agenda-local p,#agenda-participant-help{font-size:.92rem;margin:.4rem 0}
+#agenda-reminders{display:inline-block;width:1.2rem;height:1.2rem;vertical-align:middle;margin:0 .3rem 0 0;accent-color:#126151}
+.agenda-alert{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;padding:12px;margin-top:10px;background:#fff4dc;border-left:4px solid #af631f}
+.agenda-alert p{flex:1 1 210px}
+#agenda-fields label:has(#agenda-participants){grid-column:1/-1}
