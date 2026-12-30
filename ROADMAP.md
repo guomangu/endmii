@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T20:37:57+01:00_
+_Dernière mise à jour : 2026-12-30T20:43:24+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Intégration native du parcours Drive** (`IN_PROGRESS` — 2026-12-30T20:37:57+01:00)
-  - Retirer les réécritures de JavaScript du laboratoire et proposer un point d’intégration explicite pour les copies personnelles.
+- [ ] **Cloud · Passage du Drive aux notes synchronisées** (`IN_PROGRESS` — 2026-12-30T20:43:24+01:00)
+  - Ajouter une copie explicite et chiffrée depuis le Drive vers les notes personnelles synchronisées, sans écrasement ni passage de secret.
