@@ -29,10 +29,14 @@ function readImage(fd,path){
 function locked(directory,staging,run){
   const state=browserState({directory,create:false},staging)
   const path=fileURLToPath(state.path)
-  let db,fd
+  let db,fd,freezeDigest
   const store=openStore(state.path,{...state,prepare(connection){
     state.prepare(connection)
     db=connection
+  },changed(){
+    // reconcileRestore calls this inside the same transaction as quarantine.
+    if(freezeDigest) mark(db,'frozen',freezeDigest)
+    state.changed()
   }})
   try{
     state.ready()
@@ -51,7 +55,12 @@ function locked(directory,staging,run){
     const image=()=>({doc,epoch,publicKey,bytes:readImage(fd,path)})
     const quarantined=()=>!!db.prepare('SELECT 1 FROM quarantine WHERE active=1').get()
     const isolated=()=>check(quarantined() && !db.prepare('SELECT 1 FROM invitations WHERE active=1').get())
-    return run({db,state,store,image,quarantined,isolated})
+    function freeze(digest){
+      freezeDigest=digest
+      try{store.reconcileRestore()}finally{freezeDigest=undefined}
+      isolated()
+    }
+    return run({db,state,store,image,quarantined,isolated,freeze})
   }finally{
     try{store.close()}finally{if(fd!==undefined) closeSync(fd)}
   }
@@ -81,10 +90,39 @@ function staged(bytes,run){
   }finally{ rmSync(root,{recursive:true,force:true}) }
 }
 
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
+function markerSQL(phase,digest){
+  check(['active','frozen'].includes(phase) && typeof digest==='string' && /^[0-9a-f]{64}$/.test(digest))
+  return `CREATE TABLE archive_handoff(phase TEXT PRIMARY KEY CHECK(phase='${phase}'),digest TEXT NOT NULL CHECK(digest='${digest}')) STRICT`
+}
+function mark(db,phase,digest){
+  db.exec('DROP TABLE IF EXISTS archive_handoff')
+  db.exec(markerSQL(phase,digest))
+  db.prepare('INSERT INTO archive_handoff VALUES(?,?)').run(phase,digest)
+}
+
+export function handoffState(directory,digest){
+  return locked(directory,false,({db,image,quarantined,isolated})=>{
+    const phase=quarantined()?'frozen':'active'
+    const schema=markerSQL(phase,digest)
+    const marker=db.prepare("SELECT sql FROM sqlite_schema WHERE name='archive_handoff'").get()
+    if(phase==='frozen') isolated()
+    if(!marker){
+      check(phase==='frozen' && hash(image().bytes)===digest)
+      checkStamp(db)
+      return 'ready'
+    }
+    check(marker.sql===schema && !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='archive_capture'").get())
+    const rows=db.prepare('SELECT phase,digest FROM archive_handoff LIMIT 2').all()
+    check(rows.length===1 && rows[0].phase===phase && rows[0].digest===digest)
+    return phase
+  })
+}
+
 function original(directory,run){
-  return locked(directory,false,({image,quarantined,store,isolated})=>{
+  return locked(directory,false,({image,quarantined,freeze})=>{
     check(!quarantined())
-    return run(image(),store,isolated)
+    return run(image(),freeze)
   })
 }
 
@@ -99,7 +137,7 @@ function checkStamp(db){
 
 export function capture(directory,freeze=false,beforeFreeze){
   check(typeof freeze==='boolean' && (!freeze || typeof beforeFreeze==='function'))
-  return original(directory,(source,sourceStore,sourceIsolated)=>{
+  return original(directory,(source,freezeSource)=>{
     const sourceDigest=createHash('sha256').update(source.bytes).digest('hex')
     const copy=staged(source.bytes,({db,state,store,image,isolated})=>{
       store.reconcileRestore()
@@ -109,6 +147,7 @@ export function capture(directory,freeze=false,beforeFreeze){
       const nonce=randomBytes(32)
       db.exec('BEGIN EXCLUSIVE')
       try{
+        db.exec('DROP TABLE IF EXISTS archive_handoff')
         db.exec(`CREATE TABLE archive_capture(stamp BLOB PRIMARY KEY CHECK(stamp=X'${nonce.toString('hex')}')) STRICT`)
         db.prepare('INSERT INTO archive_capture VALUES(?)').run(nonce)
         state.changed()
@@ -123,10 +162,11 @@ export function capture(directory,freeze=false,beforeFreeze){
       return {...result,sourceDigest}
     })
     if(freeze){
+      const digest=hash(copy.bytes)
       const saved=beforeFreeze(copy)
       check(saved!==false && typeof saved?.then!=='function')
-      sourceStore.reconcileRestore()
-      sourceIsolated()
+      check(digest===hash(copy.bytes))
+      freezeSource(digest)
     }
     return copy
   })
@@ -153,6 +193,7 @@ export function release(directory,verify){
       const input=image()
       check(verify(input)===true && input.bytes.equals(image().bytes))
       db.exec('DROP TABLE archive_capture')
+      mark(db,'active',hash(input.bytes))
       check(db.prepare('DELETE FROM quarantine WHERE active=1').run().changes===1)
       state.changed()
       db.exec('COMMIT')
