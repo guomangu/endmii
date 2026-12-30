@@ -34,6 +34,7 @@ node tests/browser/cloud-documents.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs
+node tests/browser/sync-offline.mjs
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
