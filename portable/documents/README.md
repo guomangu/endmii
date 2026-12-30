@@ -34,3 +34,11 @@ Les versions et brouillons chiffrés dans IndexedDB sont séparés par version d
 - Les méthodes de stockage attendues sont `get(path)`, `put(path,bytes,{create:true})` ou `put(path,bytes,{match:etag})` et `list(prefix,cursor)`. Voir le [simulateur et les tests](../../tests/cloud-documents.mjs). L’énumération et l’historique relisent les révisions nécessaires. Le stockage simulé sans IndexedDB ne conserve aucun brouillon après fermeture.
 
 Depuis la racine, lancer `node --test tests/cloud-documents.mjs`. L’interface publique reste inchangée.
+
+## Synchronisation S3 simulée
+
+[s3-store.js](s3-store.js) expose `qualifyDocumentStore({config,prefix,space,signal})` pour le [test à deux profils](../../tests/browser/README.md#synchronisation-documentaire). Fournir uniquement les identifiants fictifs du test, l’origine logique `https://docs.s3.example.invalid`, un préfixe de coffre v1 ou v2 et un espace de 64 chiffres hexadécimaux minuscules. Passer le stockage renvoyé à `openDocuments` avec la même clé AES-GCM et le même espace sur les deux profils. À la fermeture, annuler le signal puis verrouiller la session.
+
+Sous `documents/v1/<espace>/`, chaque connexion écrit une sonde aléatoire sans contenu utilisateur dans `probes/`. Elle exige le refus 412 des doublons et des remplacements périmés, puis contrôle le contenu et les ETag visibles après relecture. Les sondes disparaissent avec le fournisseur en mémoire. Une qualification ponctuelle ne garantit pas le comportement futur. Les blocs et manifestes sont créés sans remplacement. Seule une tête existante accepte une mise à jour avec son ETag fort. Une réponse perdue déclenche une relecture de la tête. En cas de conflit, retrouver la branche par `unpublished(id)` et la lire avant toute résolution.
+
+La méthode dédiée `S3.putDocument` de [s3.js](../s3.js) interdit les autres destinations. Le remplacement de l’enveloppe reste réservé à `putIfMatch`. Le test distribue une clé éphémère aux profils. La gestion des clés, les politiques IAM, un service S3 réel et l’activation dans le client restent hors de cet essai.

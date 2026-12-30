@@ -592,3 +592,5 @@ identifiants du stockage et le cache des objets réutilisables. Voir le
 ## Versions personnelles
 
 Le [pilote documentaire](documents/README.md) reste isolé des ressources de la RC58. Ouvrir le pilote local TXT et Markdown depuis les sources sur une origine de test dédiée. Le [laboratoire Drive](documents/README.md#copie-depuis-le-drive-fictif) ajoute temporairement l’édition de copies aux deux comptes fictifs. Le serveur de test modifie les réponses en mémoire, sans changer les ressources distribuées.
+
+Le [test de synchronisation](documents/README.md#synchronisation-s3-simulée) vérifie les versions chiffrées entre deux profils. Le transport partagé de `s3.js` réserve ces écritures à une adresse fictive. Aucun parcours distribué ne les active.

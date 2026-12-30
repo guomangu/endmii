@@ -162,3 +162,9 @@ La CI exécute `node portable/tests/relaunch.mjs` sans historique Git. Le test T
 Dans la [qualification native RC58](../../.github/workflows/rc58.yml), `rc58-edge.mjs` rejoue le scénario de profil avec deux instances du lanceur Windows extrait et Edge. Seul le stockage S3 est simulé. Les instances utilisent le mode aperçu, sans persistance DPAPI.
 
 Sur un compte Windows vierge du runner GitHub uniquement, `rc58-dpapi.ps1` ajoute temporairement un test Rust dans le checkout éphémère. Il vérifie le stockage DPAPI, le rejet d’une révision périmée et le verrouillage. Le ZIP reste inchangé.
+
+## Synchronisation documentaire
+
+Après préparation de Chromium, lancer `node tests/browser/cloud-s3.mjs`. Deux contextes vierges partagent une clé documentaire éphémère. Le test signe les requêtes pour `docs.s3.example.invalid` puis réécrit cette seule origine vers le [fournisseur en mémoire](s3-provider.mjs). Page et stockage utilisent deux ports HTTP distincts sur 127.0.0.1. Chromium gère les prévols OPTIONS et l’exposition des ETag. Le fournisseur vérifie le corps et la signature SigV4 pour le nom logique. Il ne reproduit ni TLS distant ni IAM.
+
+Le test synchronise les deux auteurs juste avant le remplacement conditionnel. Une seule tête gagne, la branche concurrente reste lisible. Une coupure après écriture doit laisser une seule nouvelle version. La qualification échoue si les préconditions sont ignorées ou l’ETag caché. Les données sont fictives et disparaissent à l’arrêt.
