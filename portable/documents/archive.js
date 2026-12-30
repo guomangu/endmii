@@ -16,6 +16,7 @@ function check(ok) {
 }
 
 function validateRich(item,bytes) {
+  check(['txt','md','rich'].includes(item.format))
   if (item.format !== 'rich') return
   check(typeof item.name === 'string' && item.name.toLowerCase().endsWith('.guuu.json'))
   if (!item.deleted) decodeRich(bytes)

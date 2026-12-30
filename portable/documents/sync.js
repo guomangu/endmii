@@ -164,7 +164,7 @@ async function show(signal,id,branch,message) {
   signal.throwIfAborted()
   const stale = draft && draft.parent !== head.revision
   const isRich = head.format==='rich'
-  if (source.format!==head.format) throw Error('Formats incompatibles.')
+  if (!['txt','md','rich'].includes(head.format) || source.format!==head.format) throw Error('Formats incompatibles.')
   const local = (isRich ? decodeRich : decodeText)(draft?.bytes ?? source.bytes)
   const remote = branch || stale ? (isRich ? decodeRich(head.bytes) : decodeText(head.bytes).text) : undefined
   if (!branch) hasDraft = !!draft
