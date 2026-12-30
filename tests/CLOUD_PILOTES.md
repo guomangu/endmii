@@ -47,3 +47,7 @@ python3 -B packaging/test_static_zip.py
 ```
 
 Exécuter la charge seule. Les [résultats et limites](CLOUD_QUALIFICATION.md) concernent uniquement les configurations décrites.
+
+## Option bureautique
+
+Le [contrôle local DOCX](docx/README.md) examine des copies sans les modifier. Lancer `python3 -B -m unittest discover -s tests/docx` pour la recette synthétique. Aucune édition DOCX, conversion distante ou validation de rendu n’est activée.
