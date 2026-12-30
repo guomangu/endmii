@@ -1,3 +1,4 @@
+import {createReminders} from './reminders.mjs'
 import {validateCalendar,expandCalendar,parseCalendar,exportCalendar} from './calendar.mjs'
 
 function el(tag,id,text){
@@ -14,7 +15,8 @@ function button(id,label,click){
 }
 const date=s=>s.slice(0,10).split('-').reverse().join('/')+s.slice(10).replace('T',' ')
 const zone=e=>e.allDay?'Journée entière':e.zone==='floating'?'Heure flottante':e.zone
-const summary=e=>e.title+' · '+date(e.start)+' → '+date(e.end)+' · '+zone(e)
+const summary=e=>e.title+' · '+date(e.start)+' → '+date(e.end)+' · '+zone(e)+
+  (e.participants?.length?' · Participants · '+e.participants.join(', '):' · Aucun participant')
 const key=e=>e.uid+'|'+(e.recurrenceId??'')
 const today=()=>new Date().toISOString().slice(0,10)
 function bounds(month){
@@ -24,7 +26,7 @@ function bounds(month){
   return [first,end.toISOString().slice(0,10)]
 }
 
-export function agendaPanel(root,{cards,save}){
+export function agendaPanel(root,{cards,save,device,devices=[]}){
   let tasks=[],calendar={revision:0,events:[]},editable=false,closed=false,busy=false
   let draft,imported,stale=false
   const urls=new Set()
@@ -43,6 +45,69 @@ export function agendaPanel(root,{cards,save}){
   fileLabel.append(file)
   const download=button('export','Exporter les événements ICS en clair',exportFile)
   tools.append(period,create,fileLabel,download)
+  const reminders=createReminders(device)
+  const local=el('div','local')
+  const toggle=el('input','reminders')
+  toggle.type='checkbox'
+  toggle.autocomplete='off'
+  toggle.checked=false
+  const label=el('label')
+  label.append(toggle,' Rappels dans cet onglet pour '+device)
+  const reminderStatus=el('p','reminder-status')
+  reminderStatus.setAttribute('role','status')
+  const alerts=el('div','alerts')
+  alerts.setAttribute('aria-live','polite')
+  const help=el('p',null,'Après activation, les rappels apparaissent à la synchronisation pour les événements auxquels vous participez. Début à 9 h pour les journées entières, heure de Paris pour les horaires flottants. Une heure flottante inexistante est avancée et la première occurrence est retenue en cas d’ambiguïté. Rattrapage limité à 24 h après activation. Aucune notification après fermeture.')
+  local.append(label,help,reminderStatus,alerts)
+  let lastAlerts
+  function pause(){
+    lastAlerts=null
+    if(alerts.childElementCount) alerts.replaceChildren()
+    alerts.hidden=true
+    const status=toggle.checked?'Rappels en attente de synchronisation.':'Rappels désactivés.'
+    if(reminderStatus.textContent!==status) reminderStatus.textContent=status
+  }
+  pause()
+  toggle.onchange=()=>{
+    if(closed) return
+    if(toggle.checked) reminders.enable(Date.now())
+    else reminders.disable()
+    pause()
+  }
+  function remind(authorized){
+    if(closed) return
+    if(!authorized || !toggle.checked) return pause()
+    try{
+      const items=reminders.refresh(calendar,Date.now())
+      const next=JSON.stringify(items)
+      if(next===lastAlerts) return
+      lastAlerts=next
+      alerts.replaceChildren()
+      for(const item of items){
+        const row=el('div')
+        row.className='agenda-alert'
+        const when=item.allDay?date(item.start)+' à 9 h · Europe/Paris':
+          date(item.start)+' · '+(item.zone==='floating'?'Europe/Paris':item.zone)
+        const dismiss=button(null,'Masquer ce rappel',()=>{
+          if(closed || !alerts.contains(row)) return
+          reminders.dismiss(item.key)
+          row.remove()
+          items.splice(items.indexOf(item),1)
+          lastAlerts=JSON.stringify(items)
+          alerts.hidden=!alerts.childElementCount
+          reminderStatus.textContent=alerts.hidden?'Aucun rappel en attente.':'Rappels en attente · '+alerts.childElementCount
+        })
+        dismiss.className='agenda-dismiss'
+        row.append(el('p',null,item.title+' · '+when),dismiss)
+        alerts.append(row)
+      }
+      alerts.hidden=!items.length
+      reminderStatus.textContent=items.length?'Rappels en attente · '+items.length:'Aucun rappel en attente.'
+    }catch{
+      pause()
+      reminderStatus.textContent='Rappels indisponibles pour ce calendrier.'
+    }
+  }
   const message=el('p','message')
   message.setAttribute('role','status')
   const form=el('form','form')
@@ -60,6 +125,10 @@ export function agendaPanel(root,{cards,save}){
   const title=input('title','Titre','text')
   title.maxLength=512
   title.required=true
+  const participants=input('participants','Participants · identifiants séparés par des virgules','text')
+  participants.placeholder='alice,bob'
+  participants.setAttribute('aria-describedby','agenda-participant-help')
+  const participantHelp=el('p','participant-help','32 identifiants fictifs distincts maximum. Appareils du kit, activité non vérifiée · '+devices.join(', ')+'. Cette liste ne donne aucun droit et n’envoie aucune invitation.')
   const day=input('day','Journée entière','checkbox')
   const start=input('start','Début','datetime-local')
   const end=input('end','Fin exclusive','datetime-local')
@@ -76,7 +145,7 @@ export function agendaPanel(root,{cards,save}){
   const info=el('p','zone')
   const publish=button('save','Enregistrer',()=>{})
   publish.type='submit'
-  form.append(heading,fields,info,publish)
+  form.append(heading,fields,participantHelp,info,publish)
   form.onsubmit=event=>{ event.preventDefault();void submit(false) }
   const preview=el('div','preview')
   const confirmImport=button('import','Confirmer la fusion ICS',()=>submit(false))
@@ -94,7 +163,7 @@ export function agendaPanel(root,{cards,save}){
   conflict.append(difference,copy,reload)
   const cancel=button('cancel','Annuler',()=>{if(!busy) reset()})
   const timeline=el('div','timeline')
-  root.replaceChildren(tools,el('p',null,'Toutes les tâches restent visibles. Les événements du mois sont classés selon l’heure affichée. La fin des journées entières est exclue. Les saisies non publiées restent dans cet onglet.'),message,form,preview,confirmImport,conflict,cancel,timeline)
+  root.replaceChildren(tools,el('p',null,'Le fichier ICS expose les participants en clair dans X-GUUU-PARTICIPANTS. Aucun envoi automatique.'),local,el('p',null,'Toutes les tâches restent visibles. Les événements du mois sont classés selon l’heure affichée. La fin des journées entières est exclue. Les saisies non publiées restent dans cet onglet.'),message,form,preview,confirmImport,conflict,cancel,timeline)
 
   function dirty(){return !!(busy || draft || imported)}
   function reset(){
@@ -122,7 +191,7 @@ export function agendaPanel(root,{cards,save}){
     copy.disabled=busy
     publish.hidden=!editable || stale
     publish.disabled=busy
-    for(const input of [title,start,end,count,interval]) input.readOnly=!editable || busy
+    for(const input of [title,participants,start,end,count,interval]) input.readOnly=!editable || busy
     day.disabled=!editable || busy || !!draft?.event.recurrenceId || !!draft?.fixed
     freq.disabled=!editable || busy || !!draft?.event.recurrenceId
     count.disabled=interval.disabled=!freq.value
@@ -159,6 +228,7 @@ export function agendaPanel(root,{cards,save}){
     draft={event,revision:calendar.revision,fixed:existing && !event.allDay && event.zone!=='Europe/Paris'}
     heading.textContent=event.recurrenceId?'Déplacer cette occurrence':existing?'Modifier l’événement':'Nouvel événement'
     title.value=event.title
+    participants.value=(event.participants ?? []).join(',')
     day.checked=event.allDay
     dates(event.start,event.end)
     freq.value=event.rule?.freq ?? ''
@@ -168,9 +238,15 @@ export function agendaPanel(root,{cards,save}){
     controls()
     title.focus()
   }
+  function participantIds(){
+    return participants.value.trim()?participants.value.split(',').map(id=>id.trim()):[]
+  }
   function read(){
     const local=input=>input.value.length===16?input.value+':00':input.value
-    const source=draft.event
+    const source={...draft.event}
+    delete source.participants
+    const ids=participantIds()
+    if(ids.length) source.participants=ids
     return {...source,title:title.value,start:local(start),end:local(end),allDay:day.checked,
       zone:day.checked?'floating':source.allDay?'Europe/Paris':source.zone,
       rule:freq.value?{freq:freq.value,count:count.valueAsNumber,interval:interval.valueAsNumber}:null}
@@ -221,6 +297,13 @@ export function agendaPanel(root,{cards,save}){
   }
   async function submit(alternate){
     if(closed || busy || !editable || (!draft && !imported) || (stale && !alternate)) return
+    const ids=participantIds()
+    if(draft && (ids.length>32 || new Set(ids).size!==ids.length ||
+      ids.some(id=>!/^[a-zA-Z0-9_-]{1,128}$/.test(id)))){
+      message.textContent='Participants invalides. Utilisez jusqu’à 32 identifiants distincts de 1 à 128 lettres latines sans accent, chiffres, tirets ou tirets bas.'
+      participants.focus()
+      return
+    }
     if(draft && (!form.reportValidity() || !title.value.trim())){
       message.textContent='Vérifiez le titre, les dates et les paramètres de la série. Votre saisie est conservée.'
       return
@@ -280,7 +363,7 @@ export function agendaPanel(root,{cards,save}){
       if(master.rule){
         const move=button(null,'Déplacer cette occurrence',()=>open({
           uid:event.uid,title:event.title,start:event.start,end:event.end,allDay:event.allDay,
-          zone:event.zone,recurrenceId:event.recurrenceId ?? event.start
+          participants:event.participants,zone:event.zone,recurrenceId:event.recurrenceId ?? event.start
         }))
         move.className='agenda-move'
         item.append(move)
@@ -317,6 +400,9 @@ export function agendaPanel(root,{cards,save}){
   }
   function clear(){
     closed=true
+    toggle.checked=false
+    reminders.disable()
+    pause()
     busy=false
     reset()
     tasks=[]
@@ -326,5 +412,5 @@ export function agendaPanel(root,{cards,save}){
     root.replaceChildren()
   }
   reset()
-  return {render,dirty,clear}
+  return {render,dirty,clear,remind}
 }
