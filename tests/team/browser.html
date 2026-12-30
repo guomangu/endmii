@@ -33,9 +33,9 @@
     <p id="help">Attendez la confirmation locale avant de fermer. Rouvrez le même kit, dans le même profil et à la même adresse, pour reprendre les envois. Le téléchargement crée une copie en clair.</p>
     <div class="line snapshots">
       <button id="snapshot" disabled>Créer un instantané chiffré</button>
-      <p id="snapshot-status" role="status"></p>
+      <p id="snapshot-status" role="status" data-local="false"></p>
     </div>
-    <p>Les auteurs créent un instantané toutes les dix opérations synchronisées. À la réouverture, son contenu est vérifié à partir du journal conservé.</p>
+    <p>Les auteurs créent un instantané toutes les dix opérations synchronisées. À la réouverture, le navigateur vérifie une preuve locale ou relit le journal conservé.</p>
     <aside id="admin" hidden>
       <h2>Gestion des accès</h2>
       <p>Après le retrait de Bob, fermez la session et chargez les kits de deuxième époque sur les appareils autorisés. Les anciennes copies restent lisibles.</p>

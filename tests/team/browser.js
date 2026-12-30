@@ -1,4 +1,5 @@
 import {teamClient} from './client.mjs'
+import {browserProof} from './browser-proof.mjs'
 import {openBrowserOutbox} from './browser-outbox.mjs'
 
 const el = id => document.getElementById(id)
@@ -64,10 +65,11 @@ async function request(s,route,token,body) {
   return result
 }
 
-function snapshotStatus(text,error=false) {
+function snapshotStatus(text,error=false,local=false) {
   const output=el('snapshot-status')
   output.textContent=text
   output.dataset.error=String(error)
+  output.dataset.local=String(local)
 }
 function eligible(s) {
   return s && s===active && s.online && !s.blocked && !s.reader && !s.dirty && !s.composing &&
@@ -211,7 +213,7 @@ kit.onchange = async () => {
     const outbox=await openBrowserOutbox(data,s.controller.signal)
     if (s!==active) return outbox.close()
     s.outbox=outbox
-    s.client=teamClient({...data,outbox,request:(...args)=>request(s,...args),
+    s.client=teamClient({...data,outbox,proof:browserProof(s.controller.signal),request:(...args)=>request(s,...args),
       onReceive:()=>reflect(s),
       canReceive:()=>!s.rotating && !s.blocked && !s.dirty && !s.composing && s.online && active===s})
     let preview,reason
@@ -222,7 +224,11 @@ kit.onchange = async () => {
         const seq=await s.client.restoreSnapshot()
         if (s!==active) return
         s.lastSnapshot=seq
-        snapshotStatus(seq ? 'Instantané restauré · séquence '+seq : 'Aucun instantané.')
+        if (seq) {
+          const local=s.client.snapshotVerifiedLocally===true
+          const source=local ? 'preuve locale vérifiée' : 'journal revérifié'
+          snapshotStatus('Instantané restauré · séquence '+seq+' · '+source,false,local)
+        } else snapshotStatus('Aucun instantané.')
       } catch {
         if (active!==s) return
         snapshotStatus('Instantané refusé. Relecture du journal.',true)
