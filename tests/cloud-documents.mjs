@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {openDocuments} from '../portable/documents.js'
+import {randomId} from '../portable/crypto.js'
+
+const encode = text => new TextEncoder().encode(text)
+const source = {name:'titre confidentiel.txt',format:'txt',bytes:encode('source confidentielle')}
+const error = status => Object.assign(new Error('simulated failure'), {status})
+
+async function fixture(t) {
+  t.mock.method(globalThis,'fetch',async () => assert.fail('Réseau interdit'))
+  const key = await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const space = randomId()
+  const rows = new Map()
+  const store = {
+    simulated:true, qualified:true,
+    async get(path) { return structuredClone(rows.get(path) ?? null) },
+    async list(prefix,cursor) {
+      const keys = [...rows.keys()].filter(k => k.startsWith(prefix) && (!cursor || k > cursor)).sort()
+      return {keys:keys.slice(0,1),next:keys.length > 1 ? keys[0] : null}
+    },
+    async put(path,bytes,condition) {
+      assert.ok(path.startsWith('documents/v1/'+space+'/'))
+      const head = path.endsWith('/head')
+      if (head && store.before) await store.before(path)
+      if (condition.create === true) {
+        if (rows.has(path)) throw error(412)
+      } else {
+        assert.ok(head && condition.match && rows.has(path))
+        if (condition.match !== rows.get(path).etag) throw error(412)
+      }
+      const etag = '"'+randomId()+'"'
+      rows.set(path,{bytes:bytes.slice(),etag})
+      if (head && store.after) await store.after(path)
+      return {etag}
+    }
+  }
+  const open = (options={}) => openDocuments({key,space,store,...options})
+  return {open,rows,store,space}
+}
+
+test('Deux clients gardent les deux branches, puis résolution explicite',async t=>{
+  const {open,rows} = await fixture(t)
+  const a = open(), b = open()
+  const {id,revision} = await a.create(source)
+  const results = await Promise.all([a,b].map((client,i) =>
+    client.update(id,revision,{bytes:encode('contribution '+i)})))
+  assert.deepEqual(results.map(r=>r.status).sort(),['conflict','published'])
+  for (const [i,r] of results.entries())
+    assert.deepEqual(await open().exportBytes(id,r.revision),encode('contribution '+i))
+  const winner = results.find(r=>r.status==='published')
+  const branch = results.find(r=>r.status==='conflict')
+  assert.deepEqual(await open().unpublished(id),[branch.revision])
+  assert.deepEqual(await open().history(id),[winner.revision,revision])
+  const resolved = await b.update(id,winner.revision,{name:'nouveau.txt',folder:'notes',bytes:encode('A+B')})
+  assert.equal(resolved.status,'published')
+  assert.equal((await open().read(id)).folder,'notes')
+  assert.deepEqual(await a.exportBytes(id,revision),source.bytes)
+  for (const [path,{bytes}] of rows) {
+    assert.ok(!path.includes(source.name))
+    for (const text of [source.name,'source confidentielle','contribution','nouveau.txt'])
+      assert.equal(Buffer.from(bytes).includes(text),false)
+  }
+})
+
+test('Corbeille, appareil périmé, restauration et pagination depuis un autre client',async t=>{
+  const {open} = await fixture(t)
+  const a = open()
+  const {id,revision} = await a.create(source)
+  const copy = await a.create(source)
+  assert.notEqual(id,copy.id)
+  const removed = await a.remove(id,revision)
+  assert.equal((await open().read(id)).deleted,true)
+  assert.equal((await open().update(id,revision,{name:'ancien.txt'})).status,'conflict')
+  await assert.rejects(async ()=>a.update(id,removed.revision,{name:'interdit.txt'}))
+  await assert.rejects(async ()=>a.exportBytes(id))
+  assert.equal((await open().list()).length,2)
+  const restored = await open().restore(id,removed.revision,revision)
+  assert.equal(restored.status,'published')
+  assert.notEqual(restored.revision,revision)
+  assert.deepEqual(await a.exportBytes(id),source.bytes)
+  assert.deepEqual(await a.history(id),[restored.revision,removed.revision,revision])
+})
+
+test('409, réponse perdue après publication et nouvelle tête avant relecture',async t=>{
+  const {open,store} = await fixture(t)
+  const a = open(), b = open()
+  let attempts = 0
+  store.before = () => { if (++attempts===1) throw error(409) }
+  const {id,revision} = await a.create(source)
+  assert.equal(attempts,2)
+  store.after = async () => {
+    store.after = null
+    const first = await b.read(id)
+    await b.update(id,first.revision,{name:'suivant.txt'})
+    throw new TypeError('réponse perdue')
+  }
+  const write = await a.update(id,revision,{bytes:encode('ajout')})
+  assert.equal(write.status,'published')
+  assert.equal((await a.read(id)).name,'suivant.txt')
+  assert.equal((await b.history(id))[1],write.revision)
+  assert.equal(attempts,4)
+})
+
+test('Découpage, altération et séparation des espaces',async t=>{
+  const {open,rows} = await fixture(t)
+  const a = open()
+  const bytes = new Uint8Array(4*1024*1024+1)
+  bytes[bytes.length-1] = 23
+  const {id} = await a.create({...source,bytes})
+  assert.deepEqual(await a.exportBytes(id),bytes)
+  assert.deepEqual(await open({space:randomId()}).list(),[])
+  const blocks = [...rows.keys()].filter(path=>path.includes('/blocks/'))
+  assert.equal(blocks.length,2)
+  rows.get(blocks[1]).bytes[14] ^= 1
+  await assert.rejects(async ()=>a.exportBytes(id))
+})
+
+test('Cible non qualifiée, chemins invalides et verrouillage',async t=>{
+  const {open,store,rows} = await fixture(t)
+  for (const option of [{qualified:false},{simulated:false}])
+    await assert.rejects(async ()=>open({store:{...store,...option}}).create(source))
+  await assert.rejects(async ()=>open({space:'../drive'}).create(source))
+  const a = open()
+  const creating = a.create(source)
+  a.lock()
+  await assert.rejects(async ()=>creating)
+  await assert.rejects(async ()=>a.list())
+  assert.equal(rows.size,0)
+})
