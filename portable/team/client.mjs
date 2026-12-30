@@ -1,3 +1,4 @@
+import {descriptionText,editDescription,mergeDescription} from './task-description.mjs'
 import {createProject,addTask,updateTask} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
 import {readRich,createRich,changeRich,checkRichUpdate} from './rich-y.mjs'
@@ -297,7 +298,51 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return next
   }
 
-  function nextProject(data,v){
+  const descriptions=new Map(), localEdits=new Map()
+  function description(id){
+    active()
+    check(project?.tasks.some(task=>task.id===id))
+    const state=descriptions.get(id) ?? null
+    return {text:descriptionText(state,id),state:state?.slice() ?? null}
+  }
+
+  function saveDescription(id,baseState,nextText){
+    const expected=epoch
+    const base=baseState instanceof Uint8Array ? new Uint8Array(baseState) : baseState
+    return serialize(async()=>{
+      requireWrite()
+      check(project?.tasks.some(task=>task.id===id) && (base===null || base instanceof Uint8Array))
+      check(typeof nextText==='string')
+      check(epoch===expected && canReceive())
+      const last=localEdits.get(id)
+      const sameBase=last && (last.base===base || (base && last.base && sameBytes(base,last.base)))
+      let from=base
+      if(last?.uncertain && !last.seq){
+        // An interrupted request may already have committed. Read its signed
+        // frontier before deriving a different edit from the same old base.
+        await pull()
+        active()
+        check(epoch===expected && canReceive())
+        if(!last.seq && after===last.frontier){
+          // Finish the pending update first. CAS lets only one copy win.
+          await publishJournal(8,last.data,last)
+        }
+      }
+      if(sameBase){
+        if(last.text===nextText && last.seq) return last.seq
+        from=last.seq ? last.result : last.from
+        if(last.text===nextText) return publishJournal(8,last.data,last)
+      }
+      if(descriptionText(from,id)===nextText) return after
+      const update=editDescription(from,id,nextText)
+      const result=mergeDescription(from,id,update)
+      const data={id,description:base64(update)}
+      const edit={base,from,text:nextText,result,data}
+      return publishJournal(8,data,edit)
+    })
+  }
+
+  function nextProject(data,v,apply=false){
     check(data && Object.getPrototypeOf(data)===Object.prototype)
     const fields=Object.keys(data).sort().join()
     if(v===7){
@@ -306,9 +351,16 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(fields==='title' && typeof data.title==='string' && !/[\r\n]/.test(data.title))
       return createProject(data.title)
     }
-    check(v===8 && project && project.revision===after && after<4096)
-    check(fields==='id,input' || fields==='id,patch,revision')
+    check(v===8 && project && after<4096)
     check(typeof data.id==='string' && /^[a-f0-9]{32}$/.test(data.id))
+    if(fields==='description,id'){
+      const {id,description}=data
+      check(project.tasks.some(task=>task.id===id) && typeof description==='string')
+      const merged=mergeDescription(descriptions.get(id) ?? null,id,decode64(description))
+      if(apply) descriptions.set(id,merged)
+      return project
+    }
+    check(fields==='id,input' || fields==='id,patch,revision')
     const adding=fields==='id,input'
     const values=adding ? data.input : data.patch
     check(values && Object.getPrototypeOf(values)===Object.prototype)
@@ -328,14 +380,14 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     return next
   }
 
-  function publishJournal(v,input){
+  function publishJournal(v,input,edit){
     const expected=epoch
     const data=structuredClone(input)
     function guard(){
       active()
       check(epoch===expected && !outbox.size && !initialization && canReceive())
     }
-    return serialize(async()=>{
+    async function send(){
       guard()
       requireWrite()
       check(role==='admin' || role==='editor')
@@ -358,6 +410,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         check(await verifyMessage(body,trusted.get(device)))
         guard()
         const id=JSON.stringify([epoch,device,operation])
+        if(edit){
+          edit.uncertain=true
+          edit.frontier=frontier
+          localEdits.set(data.id,edit)
+        }
         let result,failure
         // A lost response never authorizes a fresh operation ID. Only a
         // definitive stale frontier can cause a newly validated append.
@@ -368,6 +425,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
             break
           }catch(error){
             guard()
+            if(edit && error.status>=400 && error.status<500) edit.uncertain=false
             if(error.name==='AbortError' || (error.status<500 && error.status!==409)) throw error
             failure=error
             if(error.status===409) break
@@ -377,13 +435,15 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         if(!failure) check(result.seq===frontier+1)
         await pull()
         guard()
+        if(edit?.seq) return edit.seq
         if(seen.has(id)) return frontier+1
         if(failure?.status===409 && v===8 && after>frontier && attempt===maxConflicts)
           nextProject(data,v)
         if(!failure || failure.status!==409 || initial || attempt===maxConflicts || after<=frontier)
           throw failure ?? Error('Publication non confirmée.')
       }
-    })
+    }
+    return edit ? send() : serialize(send)
   }
 
   async function pull(){
@@ -400,7 +460,12 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         active()
         if (!canReceive()) return
         if(message.v===7 || message.v===8){
-          try{project=nextProject(data,message.v)}
+          try{
+            project=nextProject(data,message.v,true)
+            const edit=localEdits.get(data.id)
+            if(edit && message.device===device && data.description===edit.data.description)
+              edit.seq=message.seq
+          }
           catch(error){
             if(message.v===8 && project) error.code='BAD_PROJECT_SUFFIX'
             throw error
@@ -848,6 +913,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     initializeProject:title=>publishJournal(7,{title}),
     addTask:input=>publishJournal(8,{id:randomId().slice(0,32),input}),
     updateTask:(id,revision,patch)=>publishJournal(8,{id,revision,patch}),
+    description,saveDescription,
     get project(){active();return project && structuredClone(project)},
     initializePdf:data=>publishJournal(5,data),
     addPdfNote:note=>publishJournal(6,note),
@@ -883,6 +949,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trial?.destroy()
       trial = null
       state = token = null
+      descriptions.clear()
+      localEdits.clear()
       project = pdf = null
       source = privateKey = proof = null
       snapshotVerifiedLocally=false
