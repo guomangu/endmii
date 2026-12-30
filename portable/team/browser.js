@@ -455,6 +455,7 @@ function showSource(source) {
 function render(s) {
   pdfControls(s)
   projectControls(s)
+  if(!s.online || s.blocked || s.rotating) suspendReminders(s)
   showSource(s.blocked ? null : s.client.source)
   el('presence').hidden=!s.canShare || s.blocked || s.rotating
   presenceEnabled.disabled=!!s.leaving || !s.online && !s.presence
@@ -570,8 +571,28 @@ function reflect(s) {
   }
   s.shown=text
 }
+// An old in-flight response cannot re-enable reminders after sleep or lock.
+// The client reuses the normal authorized pull, never a separate push service.
+function suspendReminders(s){
+  if(!s?.projectPanel) return
+  s.reminderGeneration=(s.reminderGeneration??0)+1
+  s.projectPanel.remind(false)
+}
+function refreshAfterWake(){
+  const s=active
+  if(!s?.projectPanel) return
+  suspendReminders(s)
+  if(!document.hidden && navigator.onLine) void tick(s)
+}
+document.addEventListener('visibilitychange',refreshAfterWake)
+document.addEventListener('freeze',()=>suspendReminders(active))
+document.addEventListener('resume',refreshAfterWake)
+window.addEventListener('offline',()=>suspendReminders(active))
+window.addEventListener('online',refreshAfterWake)
+
 async function tick(s) {
   if (s!==active || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
+  const generation=s.reminderGeneration, started=Date.now()
   s.running = true
   richControls(s)
   commentControls(s)
@@ -606,6 +627,12 @@ async function tick(s) {
     s.running = false
     if (active===s) {
       render(s)
+      if(s.projectPanel){
+        const elapsed=Date.now()-started
+        s.projectPanel.remind(synced && s.online && !s.blocked && !s.rotating &&
+          !document.hidden && navigator.onLine && generation===s.reminderGeneration &&
+          elapsed>=0 && elapsed<10000)
+      }
       // A rejected automatic attempt is not retried on each idle poll.
       if (synced && s.client.after-s.lastSnapshot>=10 && s.client.after>s.attempted) void saveSnapshot(s)
     }
@@ -793,6 +820,7 @@ kit.onchange = async () => {
     if (active!==s) return
     const {org,space,doc,device,epoch,role,token}=data
     s.directory=data.directory
+    s.devices=data.authors.map(([id])=>id)
     s.device=device
     s.reader=role==='reader' || role==='commenter'
     s.canShare=!!data.presenceKeys
@@ -1315,7 +1343,7 @@ function projectControls(s){
     el('project-panel').hidden=false
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
-      device:s.device,
+      device:s.device,devices:s.devices,
       description:id=>s.client.description(id),
       saveCalendar:(revision,events)=>submitProject(s,{revision,events}),
       saveDescription:(id,state,text)=>submitProject(s,{id,state,text}),

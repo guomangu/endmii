@@ -22,7 +22,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,save,description:readDescription,saveDescription,saveCalendar}){
+export function projectPanel(root,{device,devices,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   const title=node('h2','heading')
   const message=node('p','message')
@@ -103,7 +103,7 @@ export function projectPanel(root,{device,save,description:readDescription,saveD
   root.replaceChildren(title,create,message,form,node('h3',null,'Mes tâches · '+device),mine,
     node('h3',null,'Tableau'),board,node('h3',null,'Agenda'),calendar)
 
-  const agenda=agendaPanel(calendar,{cards,save:saveCalendar})
+  const agenda=agendaPanel(calendar,{cards,save:saveCalendar,device,devices})
 
   function values(){
     return Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
@@ -289,5 +289,5 @@ export function projectPanel(root,{device,save,description:readDescription,saveD
     reset()
     root.replaceChildren()
   }
-  return {render,clear,dirty:()=>dirty() || agenda.dirty()}
+  return {render,clear,remind:agenda.remind,dirty:()=>dirty() || agenda.dirty()}
 }
