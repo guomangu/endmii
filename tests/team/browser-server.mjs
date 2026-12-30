@@ -1,0 +1,143 @@
+// Loopback only. The public directory and synthetic relay credentials stay
+// separate from the browser kits. No static file server or dynamic imports.
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import {constants} from 'node:fs'
+import {open,readFile,realpath} from 'node:fs/promises'
+import {createRequire} from 'node:module'
+import {basename,isAbsolute} from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {pipeline} from 'node:stream/promises'
+import {startRelay} from './relay.mjs'
+
+const limit=1024*1024
+const routes=new Set(['/append','/pull','/revoke','/rotate'])
+const one=values=>values?.length===1 ? values[0] : undefined
+function check(ok){
+  if(!ok) throw Error('Configuration du laboratoire refusée.')
+}
+
+async function readSeeds(path){
+  check(isAbsolute(path) && basename(path)==='relay.json' && await realpath(path)===path)
+  const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
+  try{
+    const stat=await file.stat()
+    check(stat.isFile() && stat.size<=16384 && stat.nlink===1 &&
+      stat.uid===process.getuid() && !(stat.mode&0o077))
+    const rows=JSON.parse(await file.readFile('utf8'))
+    check(Array.isArray(rows) && rows.length===4)
+    const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
+    const names=['org','space','doc','device','role','token','publicKey']
+    for(const row of rows){
+      check(row && Object.keys(row).length===names.length &&
+        names.every(name=>Object.hasOwn(row,name) && typeof row[name]==='string'))
+      check(row.org==='atelier' && row.space==='essai' && /^[a-f0-9]{64}$/.test(row.doc) &&
+        row.doc===rows[0].doc && roles.get(row.device)===row.role && roles.delete(row.device))
+      check(/^[A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(row.token))
+    }
+    for(const name of ['publicKey','token']) check(new Set(rows.map(row=>row[name])).size===rows.length)
+    return rows
+  }finally{ await file.close() }
+}
+
+async function assets(){
+  const {build}=createRequire(new URL('../studio/package.json',import.meta.url))('esbuild')
+  const result=await build({
+    absWorkingDir:fileURLToPath(new URL('.',import.meta.url)),entryPoints:['browser.js'],
+    bundle:true,write:false,platform:'browser',target:'chrome130',format:'esm',
+    legalComments:'eof',logLevel:'silent',metafile:true
+  })
+  check(result.outputFiles.length===1 && Object.values(result.metafile.outputs).every(out=>!out.imports.length))
+  return new Map([
+    ['/', ['text/html',await readFile(new URL('browser.html',import.meta.url))]],
+    ['/browser.css',['text/css',await readFile(new URL('browser.css',import.meta.url))]],
+    ['/browser.js',['text/javascript',result.outputFiles[0].contents]]
+  ])
+}
+
+export async function startBrowserServer(seedPath){
+  const files=await assets()
+  const relay=await startRelay(':memory:',await readSeeds(seedPath))
+  let url,host
+  async function handle(req,res){
+    function fail(status){
+      res.writeHead(status,{'Content-Type':'application/json'})
+      res.end(JSON.stringify({error:status}))
+    }
+    const h=req.headersDistinct
+    if(!host || one(h.host)!==host || h.origin && one(h.origin)!==url ||
+        h['sec-fetch-site'] && !['none','same-origin'].includes(one(h['sec-fetch-site']))) return fail(403)
+    if(req.method==='GET'){
+      const asset=files.get(req.url)
+      if(!asset) return fail(404)
+      res.writeHead(200,{'Content-Type':asset[0]+'; charset=utf-8'})
+      return res.end(asset[1])
+    }
+    if(req.method!=='POST') return fail(405)
+    if(!routes.has(req.url)) return fail(404)
+    const auth=one(h.authorization)
+    if(one(h.origin)!==url || !/^Bearer [A-Za-z0-9._~+/-]{16,510}={0,2}$/.test(auth)) return fail(403)
+    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(one(h['content-type'])) ||
+        h['content-encoding']) return fail(415)
+    if(Number(one(h['content-length']))>limit) return fail(413)
+    const chunks=[]
+    let size=0
+    for await(const chunk of req.iterator({destroyOnReturn:false})){
+      size+=chunk.length
+      if(size>limit) return fail(413)
+      chunks.push(chunk)
+    }
+    // Forward exact bytes. The relay validates flat envelopes, duplicate
+    // fields, signatures, authorization and epoch before any persistence.
+    const response=await fetch(relay.url+req.url,{
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},
+      body:Buffer.concat(chunks),redirect:'error',signal:AbortSignal.timeout(10000)
+    })
+    res.writeHead(response.status,{'Content-Type':'application/json'})
+    await pipeline(response.body,res)
+  }
+  const server=createServer({requestTimeout:10000,headersTimeout:5000},(req,res)=>{
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('Connection','close')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Referrer-Policy','no-referrer')
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+    handle(req,res).catch(()=>{
+      if(res.headersSent) return res.destroy()
+      res.writeHead(502,{'Content-Type':'application/json'}).end('{"error":502}')
+    })
+  })
+  server.maxConnections=32
+  server.setTimeout(10000)
+  try{
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    host='127.0.0.1:'+server.address().port
+    url='http://'+host
+  }catch(error){
+    await relay.close()
+    throw error
+  }
+  let stopping
+  function close(){
+    return stopping??=new Promise(resolve=>{
+      server.close(resolve)
+      server.closeAllConnections()
+    }).then(()=>relay.close())
+  }
+  return {url,close}
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  try{
+    check(process.argv.length===3)
+    const server=await startBrowserServer(process.argv[2])
+    process.once('SIGTERM',server.close)
+    process.once('SIGINT',server.close)
+    process.stdout.write(server.url+'\n')
+  }catch{
+    process.stderr.write('Démarrage refusé. Vérifiez les dépendances et le chemin absolu du fichier privé relay.json.\n')
+    process.exitCode=1
+  }
+}
