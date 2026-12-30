@@ -21,7 +21,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,save}){
+export function projectPanel(root,{device,save,description:readDescription,saveDescription}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   const title=node('h2','heading')
   const message=node('p','message')
@@ -63,7 +63,7 @@ export function projectPanel(root,{device,save}){
   const copy=button('copy','Conserver les deux tâches',()=>submit(true))
   const reload=button('reload','Charger la version distante',()=>{
     const task=latest()
-    if(!busy && task && confirm('Remplacer votre saisie par la version distante ?')) open(task,true)
+    if(!busy && task && confirm('Remplacer les champs par la version distante ? La description en cours sera conservée.')) open(task,true)
   })
   remote.append(difference,copy,reload)
   const publish=node('button','save','Enregistrer')
@@ -72,7 +72,30 @@ export function projectPanel(root,{device,save}){
     if(!busy && (!dirty() || confirm('Abandonner cette saisie non enregistrée ?'))) reset()
   })
   const warning=node('p','warning','Lecture seule. Copiez votre saisie avant de fermer ce formulaire.')
-  form.append(heading,fields,warning,remote,publish,cancel)
+  const details=node('div','description-panel')
+  const label=node('label',null,'Description collaborative')
+  const text=node('textarea','description')
+  text.autocomplete='off'
+  text.spellcheck=false
+  text.setAttribute('aria-describedby','project-description-help project-description-status')
+  label.append(text)
+  const hint=node('p','description-help','Enregistrement séparé, limité à 12 000 caractères. Après fusion, jusqu’à 36 000 caractères peuvent être affichés. Réduisez le texte si nécessaire. Toute saisie non publiée sera perdue à la fermeture.')
+  const state=node('p','description-status')
+  state.setAttribute('role','status')
+  const incoming=node('p','description-remote')
+  incoming.setAttribute('role','status')
+  const send=button('description-save','Enregistrer la description',publishDescription)
+  details.append(label,hint,incoming,send,state)
+  form.append(heading,fields,warning,remote,publish,cancel,details)
+  let base,composing=false
+  text.oncompositionstart=()=>{composing=true;descriptionControls()}
+  text.oncompositionend=()=>{composing=false;descriptionControls()}
+  text.oninput=()=>{
+    state.textContent=text.value.length>12000
+      ? 'Limite dépassée de '+(text.value.length-12000)+' caractères.'
+      : text.value.length+' / 12 000 caractères'
+    descriptionControls()
+  }
   form.onsubmit=event=>{event.preventDefault();void submit(false)}
   const mine=node('div','mine'), board=node('div','board'), calendar=node('div','calendar')
   root.classList.add('project-panel')
@@ -82,14 +105,60 @@ export function projectPanel(root,{device,save}){
   function values(){
     return Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
   }
+  function descriptionDirty(){
+    return !!base && (composing || text.value!==base.text)
+  }
+  function descriptionControls(){
+    text.readOnly=busy || !editable
+    send.hidden=!editable
+    send.disabled=busy || composing || !descriptionDirty() || text.value.length>12000
+  }
+  function refreshDescription(force=false){
+    details.hidden=!editing?.id || !readDescription
+    if(details.hidden) return
+    const next=readDescription(editing.id)
+    if(force || !descriptionDirty()){
+      base=next
+      if(text.value!==next.text){
+        const start=text.selectionStart,end=text.selectionEnd
+        text.value=next.text
+        text.setSelectionRange(start,end)
+      }
+    }
+    incoming.hidden=next.text===base.text
+    incoming.textContent=incoming.hidden ? '' :
+      'La description distante a changé. Votre saisie sera fusionnée avec cette version lors de l’enregistrement.\n'+next.text
+    descriptionControls()
+  }
+  async function publishDescription(){
+    if(closed || busy || !editing?.id || !editable || send.disabled || !descriptionDirty()) return
+    busy=true
+    controls()
+    state.textContent='Enregistrement de la description…'
+    try{
+      await saveDescription(editing.id,base.state,text.value)
+      if(closed) return
+      refreshDescription(true)
+      state.textContent='Description enregistrée. Version fusionnée affichée · '+text.value.length+' caractères.'
+    }catch{
+      if(!closed) state.textContent='Enregistrement non confirmé. Votre saisie reste disponible dans cet onglet.'
+    }finally{
+      busy=false
+      if(!closed) controls()
+    }
+  }
   function dirty(){
-    return busy || !!editing && JSON.stringify(values())!==editing.original
+    return busy || descriptionDirty() || !!editing && JSON.stringify(values())!==editing.original
   }
   function latest(){
     return project?.tasks.find(task=>task.id===editing?.id)
   }
   function reset(){
     editing=null
+    base=null
+    composing=false
+    text.value=incoming.textContent=state.textContent=''
+    details.hidden=true
     conflict=false
     form.hidden=true
     form.reset()
@@ -101,6 +170,11 @@ export function projectPanel(root,{device,save}){
     if(!replace && dirty()){
       message.textContent='Enregistrez ou fermez la saisie en cours avant de changer de tâche.'
       return
+    }
+    if(!replace){
+      base=null
+      text.value=incoming.textContent=state.textContent=''
+      composing=false
     }
     const source=task ?? {title:'',assignee:device,priority:'normal',status:'todo',due:'',order:project.tasks.length}
     for(const [key,el] of Object.entries(inputs)) el.value=source[key]
@@ -116,6 +190,7 @@ export function projectPanel(root,{device,save}){
     create.hidden=!editable
     create.disabled=busy
     if(!editing) return
+    refreshDescription()
     const current=latest()
     const stale=editing.id && (!current || current.revision!==editing.revision)
     remote.hidden=!stale && !conflict
@@ -149,6 +224,19 @@ export function projectPanel(root,{device,save}){
     try{
       await save(request)
       if(closed) return
+      if(descriptionDirty()){
+        // A copy only duplicates task fields. Keep the draft on its original ID.
+        const task=latest()
+        if(task){
+          for(const [key,el] of Object.entries(inputs)) el.value=task[key]
+          editing={id:task.id,revision:task.revision,original:JSON.stringify(values())}
+          conflict=false
+        }
+        message.textContent=asCopy
+          ? 'Copie créée. La description non publiée reste sur la tâche d’origine.'
+          : 'Champs enregistrés. La description reste à enregistrer séparément.'
+        return
+      }
       reset()
       message.textContent=asCopy?'Les deux tâches sont conservées.':'Tâche enregistrée.'
     }catch(error){

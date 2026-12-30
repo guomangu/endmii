@@ -103,3 +103,8 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #project-new,#project-save,#project-copy{background:#126151;color:white}
 @media(max-width:720px){#project-board,#project-fields{grid-template-columns:1fr}#project-form button{margin:4px 0;width:100%}}
 #workspace.project-mode :is(#label,#editor,#help,#download,#count,#transfer,#rich-init,#presence,#comments,.snapshots,.snapshots+p){display:none}
+#project-description-panel{margin-top:18px;padding-top:16px;border-top:1px solid #bdd2c8}
+#project-description{height:12rem;min-height:7rem;margin-bottom:6px}
+#project-description-help,#project-description-status{font-size:.9rem;margin:6px 0}
+#project-description-remote{white-space:pre-wrap;max-height:14rem;overflow:auto;background:#fff4dc;padding:12px;border-left:4px solid #af631f}
+#project-description-save{background:#126151;color:white}
