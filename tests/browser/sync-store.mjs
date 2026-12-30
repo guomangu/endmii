@@ -82,7 +82,7 @@ export function openSyncStore({directory,create,port}){
         `)
         db.prepare("INSERT INTO manifest VALUES(1,?,?,?,NULL,'')").run(port,random(),'guuu/v2/'+random()+'/')
       }
-      check(db.prepare('PRAGMA user_version').get().user_version===1)
+      check([1,2].includes(db.prepare('PRAGMA user_version').get().user_version))
       const integrity=db.prepare('PRAGMA integrity_check').all()
       check(integrity.length===1 && integrity[0].integrity_check==='ok')
       const rows=db.prepare('SELECT * FROM manifest').all()
@@ -119,22 +119,46 @@ export function openSyncStore({directory,create,port}){
     })
     // This optional receipt is independent of the personal inventory. Opening
     // a personal store never enrolls a team or repairs a missing association.
-    function bindTeam(doc,enroll){
-      check(typeof doc==='string' && /^[a-f0-9]{64}$/.test(doc))
-      check(typeof enroll==='boolean' && (!enroll || create))
-      const checksum=digest(JSON.stringify(['team-binding-v1',meta.port,meta.space,meta.prefix,doc]))
+    function teamReceipt(identity,allowNew){
+      check(identity && Object.keys(identity).sort().join() === 'doc,fingerprint,port')
+      const {doc,port:teamPort,fingerprint}=identity
+      check([doc,fingerprint].every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)))
+      check(Number.isInteger(teamPort) && teamPort>=1024 && teamPort<=65535)
+      const personal=[meta.port,meta.space,meta.prefix]
+      const checksum=digest(JSON.stringify(['team-binding-v2',...personal,doc,teamPort,fingerprint]))
       return transaction(()=>{
-        if(enroll){
+        const version=db.prepare('PRAGMA user_version').get().user_version
+        const receipt=db.prepare("SELECT type FROM sqlite_schema WHERE name='team_binding'").get()
+        if(!receipt){
+          // Commit the marker together with the receipt. Losing just the
+          // receipt must not turn a previously bound store into a blank one.
+          check(allowNew && version===1)
           db.exec(`CREATE TABLE team_binding(
-            id INTEGER PRIMARY KEY CHECK(id=1), doc TEXT NOT NULL, checksum TEXT NOT NULL
-          ) STRICT`)
-          db.prepare('INSERT INTO team_binding VALUES(1,?,?)').run(doc,checksum)
+            id INTEGER PRIMARY KEY CHECK(id=1), doc TEXT NOT NULL, port INTEGER NOT NULL,
+            fingerprint TEXT NOT NULL, checksum TEXT NOT NULL
+          ) STRICT; PRAGMA user_version=2`)
+          db.prepare('INSERT INTO team_binding VALUES(1,?,?,?,?)').run(doc,teamPort,fingerprint,checksum)
+        }else check(receipt.type==='table')
+        const rows=db.prepare('SELECT * FROM team_binding LIMIT 2').all()
+        const row=rows[0]
+        check(rows.length===1 && row.id===1 && row.doc===doc)
+        if(receipt && version===1){
+          check(Object.keys(row).join()==='id,doc,checksum' && teamPort===meta.port)
+          check(row.checksum===digest(JSON.stringify(['team-binding-v1',...personal,doc])))
+        }else{
+          check(Object.keys(row).join()==='id,doc,port,fingerprint,checksum')
+          check(row.port===teamPort && row.fingerprint===fingerprint && row.checksum===checksum)
         }
-        check(db.prepare("SELECT type FROM sqlite_schema WHERE name='team_binding'").get()?.type==='table')
-        const rows=db.prepare('SELECT id,doc,checksum FROM team_binding LIMIT 2').all()
-        check(rows.length===1 && rows[0].id===1 && rows[0].doc===doc && rows[0].checksum===checksum)
         return true
       })
+    }
+    function bindTeam(identity,enroll){
+      check(typeof enroll==='boolean' && (!enroll || create))
+      return teamReceipt(identity,enroll)
+    }
+    function attachTeam(identity){
+      check(!create)
+      return teamReceipt(identity,true)
     }
     function getEnvelope(){
       const {envelope}=db.prepare('SELECT envelope FROM manifest WHERE id=1').get()
@@ -171,7 +195,7 @@ export function openSyncStore({directory,create,port}){
         })
       }
     }
-    return {port:meta.port,space:meta.space,prefix:meta.prefix,bindTeam,getEnvelope,createEnvelope,objects,close:()=>db.close()}
+    return {port:meta.port,space:meta.space,prefix:meta.prefix,bindTeam,attachTeam,getEnvelope,createEnvelope,objects,close:()=>db.close()}
   }catch(error){
     db.close()
     throw error

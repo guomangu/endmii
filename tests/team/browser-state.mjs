@@ -182,7 +182,7 @@ export function browserState({directory,create,port,selective=false,members},sta
     members=validateMembers(members)
   }
   const path=prepareFile(directory,create,staging?stagingFile:filename)
-  let db,doc,blocked,quarantined,comments=false,initialized=false
+  let db,doc,identity,blocked,quarantined,comments=false,initialized=false
   function changed(){
     if(!initialized) return
     quota(db)
@@ -191,6 +191,7 @@ export function browserState({directory,create,port,selective=false,members},sta
   return {
     path,resume:!create,get port(){return port},get comments(){return comments},get selective(){return initialized && selective},
     get doc(){return initialized?doc:undefined},
+    get identity(){return initialized?identity:undefined},
     get blocked(){return initialized?blocked:undefined},
     get quarantined(){return initialized?quarantined:undefined},
     get members(){return initialized?members:undefined},
@@ -217,8 +218,16 @@ export function browserState({directory,create,port,selective=false,members},sta
       if(rows) members=validateMembers(rows,db.prepare("SELECT publicKey FROM devices WHERE device NOT GLOB 'g_*'").all().map(r=>r.publicKey))
       comments=validate(db,port,members)
       selective=selectiveMode(db)
-      const document=db.prepare('SELECT doc,blocked FROM documents').get()
+      const document=db.prepare('SELECT org,space,doc,blocked FROM documents').get()
+      const {org,space}=document
+      const admin=db.prepare(`SELECT publicKey FROM devices WHERE org=? AND space=? AND doc=?
+        AND device='admin' AND role='admin' AND revoked=0`).get(org,space,document.doc)
+      check(typeof admin?.publicKey==='string')
+      const key=createPublicKey(admin.publicKey)
+      check(key.asymmetricKeyType==='ed25519' && key.export({type:'spki',format:'pem'})===admin.publicKey)
       doc=document.doc
+      const input=JSON.stringify(['team-identity-v1',org,space,doc,admin.publicKey])
+      identity=Object.freeze({doc,port,fingerprint:createHash('sha256').update(input).digest('hex')})
       blocked=!!document.blocked
       quarantined=!!db.prepare('SELECT 1 FROM quarantine').get()
       initialized=true
