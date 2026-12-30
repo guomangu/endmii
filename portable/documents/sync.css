@@ -38,3 +38,8 @@ nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
   textarea{height:28vh}
   .actions>*{flex-grow:1}
 }
+#archive{grid-column:1/-1}
+#archive .actions{align-items:end}
+#archive label{flex:1 1 19rem}
+#archiveStatus:empty{display:none}
+#archiveStatus[data-error=true]{color:#982e16}
