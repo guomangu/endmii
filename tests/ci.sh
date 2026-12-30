@@ -111,7 +111,7 @@ node portable/tests/endurance.mjs playlist-short
     GUUU_TEST_WEB_ROOT="$web" node portable/tests/direct-pairing-browser.mjs
     node tests/browser/views.mjs "$web"
 )
-node tests/browser/capture-test.mjs
+node tests/browser/capture-test.mjs --stress
 node --test portable/tests/{concurrent,refresh-rights,delegation,creation-policy,integrity,reconnect,audio-tags,artwork,appearance,access-code,access-file,share-pages,share-table,playback-log,pure,retry,archive,trust,vault,iam,invitation,account,transfers,sort,pgs,signing,opening,selection,preload,mp4,links,handoff,link-origin}.mjs
 node --test --test-concurrency=2 portable/tests/{trash,trash-engine,handoff-desktop,direct-s3,direct-sharing,direct-pairing,guest-selection,browser-password,local-profiles,moved-invitation,descriptor-v2,owner-kit,migration-engine,journal-anchor,journal-index,native-journal,navigation,screen-wake}.mjs
 (
