@@ -104,6 +104,7 @@ export async function readHistory(kits,archive,revision,password){
           return {messages}
         }})
       await client.sync()
+      if(client.project) throw Error('Projet non pris en charge par la récupération TXT.')
       if(client.pdf) throw Error('Annotations PDF non prises en charge par la récupération TXT.')
       if(client.rich) throw Error('Document riche non pris en charge par la récupération TXT.')
       check(client.after===limit)
