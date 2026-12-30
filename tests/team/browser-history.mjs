@@ -47,7 +47,25 @@ async function keyRing(keys,epoch){
 
 // Comments have no text frontier. Project the entire conversation onto the
 // selected Yjs prefix, retaining replies even when the anchor is detached.
-export async function readHistory(kits,archive,revision,password){
+export function readHistory(kits,archive,revision,password){
+  return replayArchive(kits,archive,revision,password)
+}
+
+// The CLI never serializes raw operations. Release them to the offline
+// rebuilder only after the signed suffix and the selected prefix both pass.
+export async function readRecovery(kits,archive,revision,password){
+  const operations=[]
+  try{
+    const history=await replayArchive(kits,archive,revision,password,operations)
+    check(operations.length===(history.kind?history.revision:0))
+    return {history,operations}
+  }catch(error){
+    for(const op of operations) op.bytes.fill(0)
+    throw error
+  }
+}
+
+async function replayArchive(kits,archive,revision,password,operations){
   check(revision===undefined || (Number.isSafeInteger(revision) && revision>=0))
   const rescue=kits.endsWith('.guuu') && lstatSync(kits).isFile()
   let image
@@ -94,6 +112,11 @@ export async function readHistory(kits,archive,revision,password){
     const query=db.prepare('SELECT * FROM messages WHERE channel=? AND seq>? AND seq<=? ORDER BY seq LIMIT 128')
     async function replay(limit){
       client=teamClient({org,space,doc,device,epoch,authors,keys:ring,commentKeys,role:'reader',
+        ...(limit>0 && limit<total ? {recoveryLimit:limit} : {}),
+        onVerified:operations && limit===revision ? ({v,bytes,author})=>{
+          if(v>=3) operations.push({v,bytes,author})
+          else bytes.fill(0)
+        } : undefined,
         request(route,token,{channel,after}){
           check(route==='pull' && (channel==='text'||channel==='comment'))
           const messages=query.all(channel,after,channel==='text'?limit:counts.comment)

@@ -43,6 +43,19 @@ function richState({v,title,blocks}){
 }
 
 export function historyState(client){
+  const state=projection(client)
+  const recovery=client.recovery
+  if(recovery){
+    const {digest,revision,authors}=recovery
+    check(state && typeof digest==='string' && /^[0-9a-f]{64}$/.test(digest))
+    check(Number.isInteger(revision) && revision>=1 && revision<=4096 &&
+      Array.isArray(authors) && authors.length===Math.min(client.after,revision))
+    state.recovery={digest,revision,authors:authors.map(author)}
+  }
+  return state
+}
+
+function projection(client){
   const {rich,pdf,project}=client
   check([rich,pdf,project].filter(Boolean).length<=1)
   if(rich) return {kind:'rich',rich:richState(rich)}
