@@ -9,6 +9,7 @@ import {basename,isAbsolute} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {pipeline} from 'node:stream/promises'
 import {startRelay} from './relay.mjs'
+import {browserState} from './browser-state.mjs'
 
 const limit=1024*1024
 const routes=new Set(['/append','/pull','/revoke','/rotate'])
@@ -55,9 +56,13 @@ async function assets(){
   ])
 }
 
-export async function startBrowserServer(seedPath){
+export async function startBrowserServer(seedPath,options){
   const files=await assets()
-  const relay=await startRelay(':memory:',await readSeeds(seedPath))
+  const resume=options && !options.create
+  if(resume) check(seedPath===undefined)
+  const seeds=resume ? [] : await readSeeds(seedPath)
+  const state=options && browserState(options)
+  const relay=await startRelay(state?.path??':memory:',seeds,options?.restored===true,state)
   let url,host
   async function handle(req,res){
     function fail(status){
@@ -111,7 +116,7 @@ export async function startBrowserServer(seedPath){
   server.maxConnections=32
   server.setTimeout(10000)
   try{
-    server.listen(0,'127.0.0.1')
+    server.listen(state?.port??0,'127.0.0.1')
     await once(server,'listening')
     host='127.0.0.1:'+server.address().port
     url='http://'+host
@@ -131,13 +136,19 @@ export async function startBrowserServer(seedPath){
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    check(process.argv.length===3)
-    const server=await startBrowserServer(process.argv[2])
+    const [mode,directory,port,path]=process.argv.slice(2)
+    let server
+    if(process.argv.length===3) server=await startBrowserServer(mode)
+    else if(process.argv.length===6 && mode==='--init' && /^[1-9][0-9]{3,4}$/.test(port))
+      server=await startBrowserServer(path,{directory,create:true,port:Number(port)})
+    else if(process.argv.length===4 && ['--resume','--restored'].includes(mode))
+      server=await startBrowserServer(undefined,{directory,create:false,restored:mode==='--restored'})
+    else check(false)
     process.once('SIGTERM',server.close)
     process.once('SIGINT',server.close)
     process.stdout.write(server.url+'\n')
   }catch{
-    process.stderr.write('Démarrage refusé. Vérifiez les dépendances et le chemin absolu du fichier privé relay.json.\n')
+    process.stderr.write('Démarrage refusé. Vérifiez les dépendances, les chemins absolus, le port et les droits privés du laboratoire.\n')
     process.exitCode=1
   }
 }
