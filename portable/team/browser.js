@@ -62,10 +62,16 @@ async function parse(file) {
     }
   } else if (threads && data.authors?.length===6) devices.push('guest')
   if (selective) check(devices.length>=6 && presence)
-  const fields=threads?'authors,commentKeys,':'authors,'
+  const fields=(axum?'activeDevices,':'')+(threads?'authors,commentKeys,':'authors,')
   check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
-  check(org==='atelier' && validSpace(space,selective) && hex(doc) && (axum ? !selective && epoch===1 : hex(token)) && devices.includes(device))
+  check(org==='atelier' && validSpace(space,selective) && hex(doc) && devices.includes(device))
+  if (axum) {
+    const members=data.activeDevices
+    check(!selective && presence && Array.isArray(members) && members.includes(device) && members.includes('admin'))
+    check(members.every(id=>originalDevices.includes(id)) && new Set(members).size===members.length)
+    check(epoch===originalDevices.length-members.length+1)
+  } else check(hex(token))
   check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
@@ -79,7 +85,7 @@ async function parse(file) {
     check(new Set(trusted.values()).size===devices.length)
     for (const member of directory.values()) check(member.publicKey===trusted.get(member.device))
   }
-  check((selective ? Number.isSafeInteger(epoch) && epoch>0 : epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
+  check((selective || axum ? Number.isSafeInteger(epoch) && epoch>0 : epoch===1 || (epoch===2 && device!=='bob' && device!=='guest')) && Array.isArray(keys) && keys.length===epoch)
   const seen=new Set()
   const result={...data,directory,keys:await importRing(keys,epoch,seen)}
   if (threads) result.commentKeys=await importRing(data.commentKeys,epoch,seen)
@@ -99,7 +105,8 @@ async function importRing(keys,epoch,seen) {
     check(binary.length===32 && btoa(binary)===encoded)
     const bytes = Uint8Array.from(binary,c=>c.charCodeAt(0))
     try {
-      ring.set(entry[0],await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt','decrypt']))
+      const usages=axum && entry[0]<epoch ? ['decrypt'] : ['encrypt','decrypt']
+      ring.set(entry[0],await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,usages))
     } finally { bytes.fill(0) }
   }
   return ring
@@ -134,7 +141,9 @@ async function request(s,route,token,body) {
     signal:AbortSignal.any([s.controller.signal,AbortSignal.timeout(7000)]),
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)
   })
-  if (axum && active===s && response.status===401) close(true)
+  // Revocation also invalidates the administrator's session. An older poll
+  // must not hide the private rotation instructions before /revoke returns.
+  if (axum && active===s && response.status===401 && (!s.rotating || route==='revoke')) close(true)
   check(active===s && !expired(s))
   if (!response.ok) throw Object.assign(Error('Requête refusée'),{status:response.status})
   check(Number(response.headers.get('content-length'))<=120*1024*1024)
@@ -835,6 +844,19 @@ function rotationRequired(s,message) {
   el('roster-status').textContent=message
   stop(s,message+' Suivez les instructions de rotation dans Gestion des accès.')
 }
+function setupAxumRoster(s,epoch,members) {
+  el('roster').hidden=false
+  el('roster-refresh').hidden=true
+  el('roster-guide').textContent='Le kit indique les membres de cette époque. Le retrait ferme toutes les sessions. Les anciennes copies restent lisibles.'
+  s.targets=new Set(members.filter(id=>id!==s.device))
+  el('roster-target').replaceChildren(new Option('Choisir un appareil',''),
+    ...Array.from(s.targets,id=>new Option(id+' · '+roles[deviceRole(id)],id)))
+  inviteStatus('roster-status',s.targets.size?'Choisissez un appareil à retirer.':'Aucun autre appareil dans cet espace.')
+  el('rotation-guide').textContent='Sur le poste de confiance, gardez le pilote ouvert. Remplacez DIR_KITS par le chemin absolu du dossier des kits de test.'
+  el('rotation-command').textContent='node collaboration/tests/rotate.mjs DIR_KITS '+epoch
+  el('rotation-deliver').textContent='Après confirmation, remettez séparément à chaque membre restant son seul fichier. Remplacez device par son identifiant.'
+  el('rotation-path').textContent='DIR_KITS/device-'+(epoch+1)+'.json'
+}
 function setupRoster(s,context,token,authors) {
   const directory=new Map(authors)
   const next=context.epoch+1
@@ -948,9 +970,10 @@ async function authenticate(s,data){
     const {org,space,doc,device}=data
     const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.privateKey)
     const started=performance.now()
-    const {token,role,expiresAt}=await submit('finish',{org,space,doc,device,challenge,signature})
+    const {token,role,expiresAt,epoch}=await submit('finish',{org,space,doc,device,challenge,signature})
     check(hex(token))
     s.token=token
+    if (epoch!==data.epoch) throw Object.assign(Error('Kit périmé'),{status:409})
     check(role===data.role && Number.isSafeInteger(expiresAt))
     s.expiresAt=expiresAt
     s.deadline=started+300000
@@ -1038,17 +1061,22 @@ kit.onchange = async () => {
     }
     if (active!==s) return
     if (s.restoreFailed) s.attempted=s.client.after
-    s.selective=!!data.selective
-    el('admin').hidden=axum || role!=='admin' || (!s.selective && epoch!==1)
+    s.selective=axum || !!data.selective
+    el('admin').hidden=role!=='admin' || (!s.selective && epoch!==1)
     el('legacy-revoke').hidden=el('revoke-guest').hidden=s.selective
     el('invites').hidden=true
     if (!el('admin').hidden) {
       const context={org,space,doc,device,epoch,generation:1}
-      if (s.selective) setupRoster(s,context,token,data.authors)
-      if (epoch===1 || s.directory.size) adminInvites(s,context,token,new Map(data.authors).get('guest'))
-      s.revoke=async target=>{
-        await request(s,'revoke',token,{...context,target})
-        if (!s.selective) await request(s,'rotate',token,context)
+      if (axum) {
+        setupAxumRoster(s,epoch,data.activeDevices)
+        s.revoke=target=>request(s,'revoke',token,{org,space,doc,generation:1,epoch,target})
+      } else {
+        if (s.selective) setupRoster(s,context,token,data.authors)
+        if (epoch===1 || s.directory.size) adminInvites(s,context,token,new Map(data.authors).get('guest'))
+        s.revoke=async target=>{
+          await request(s,'revoke',token,{...context,target})
+          if (!s.selective) await request(s,'rotate',token,context)
+        }
       }
     }
     el('device').textContent=displayName(device)
@@ -1121,7 +1149,7 @@ async function revoke(target,label){
   render(s)
   try{
     await s.revoke(target)
-    if (s===active && s.selective) return rotationRequired(s,label+' révoqué. Écritures bloquées.')
+    if (s===active && s.selective) return rotationRequired(s,(axum?target:label)+' révoqué. Écritures bloquées.')
     if (s===active) stop(s,label+' révoqué. Fermez la session et ouvrez le kit de deuxième époque.')
   }catch(error){
     if (s===active && s.selective) el('rotation-help').hidden=false

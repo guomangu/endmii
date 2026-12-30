@@ -159,7 +159,7 @@
       </div>
       <div id="roster" hidden>
         <h3>Retirer un appareil</h3>
-        <p>Après l’arrivée d’un membre, actualisez la liste. Un retrait bloque les écritures jusqu’à la rotation des clés. Les anciennes copies restent lisibles.</p>
+        <p id="roster-guide">Après l’arrivée d’un membre, actualisez la liste. Un retrait bloque les écritures jusqu’à la rotation des clés. Les anciennes copies restent lisibles.</p>
         <button id="roster-refresh">Actualiser les accès</button>
         <p id="roster-status" role="status"></p>
         <label for="roster-target">Appareil à retirer</label>
@@ -167,9 +167,9 @@
         <button id="roster-revoke">Révoquer cet appareil</button>
         <div id="rotation-help" hidden>
           <h3>Rotation hors ligne</h3>
-          <p>Vérifiez le retrait puis arrêtez le relais persistant. Remplacez DIR_KITS et DIR_ETAT par leurs chemins absolus.</p>
+          <p id="rotation-guide">Vérifiez le retrait puis arrêtez le relais persistant. Remplacez DIR_KITS et DIR_ETAT par leurs chemins absolus.</p>
           <code id="rotation-command"></code>
-          <p>Relancez le relais avec <code>node tests/team/browser-server.mjs --resume DIR_ETAT</code>. Transmettez séparément à chaque appareil restant son seul fichier, en remplaçant device par son identifiant.</p>
+          <p id="rotation-deliver">Relancez le relais avec <code>node tests/team/browser-server.mjs --resume DIR_ETAT</code>. Transmettez séparément à chaque appareil restant son seul fichier, en remplaçant device par son identifiant.</p>
           <code id="rotation-path"></code>
           <p>Fermez les anciennes sessions et ouvrez les nouveaux kits.</p>
         </div>
