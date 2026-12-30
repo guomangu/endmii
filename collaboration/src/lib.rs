@@ -528,7 +528,9 @@ pub async fn pull(
     after: i64,
     limit: i64,
 ) -> Result<Vec<Message>, Error> {
-    pull_inner(client, None, s, channel, after, limit).await
+    pull_inner(client, None, s, channel, after, limit)
+        .await
+        .map(|(page, _)| page)
 }
 
 /// The issuer supplies the subject. Pass an empty Scope.subject.
@@ -540,6 +542,21 @@ pub async fn pull_session(
     after: i64,
     limit: i64,
 ) -> Result<Vec<Message>, Error> {
+    pull_page_session(client, digest, s, channel, after, limit)
+        .await
+        .map(|(page, _)| page)
+}
+
+/// Report continuation against the head locked by this very read, even when
+/// the byte ceiling truncates a page before the row limit is reached.
+pub async fn pull_page_session(
+    client: &mut Client,
+    digest: &[u8],
+    s: &Scope,
+    channel: &str,
+    after: i64,
+    limit: i64,
+) -> Result<(Vec<Message>, bool), Error> {
     pull_inner(client, Some(digest), s, channel, after, limit).await
 }
 
@@ -550,7 +567,7 @@ async fn pull_inner(
     channel: &str,
     after: i64,
     limit: i64,
-) -> Result<Vec<Message>, Error> {
+) -> Result<(Vec<Message>, bool), Error> {
     if !matches!(channel, "text" | "comment") || after < 0 || !(1..=128).contains(&limit) {
         return Err(Error::Invalid);
     }
@@ -595,7 +612,8 @@ async fn pull_inner(
     }
     check_time(&tx, digest).await?;
     tx.commit().await?;
-    Ok(batch)
+    let more = (batch.len() as i64) < head - after;
+    Ok((batch, more))
 }
 
 /// The trusted authority coordinates key distribution separately. This

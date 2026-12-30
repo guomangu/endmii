@@ -16,7 +16,7 @@ use guuu_collaboration::objects::Objects;
 use guuu_collaboration::presence::{Packet, Presence};
 use guuu_collaboration::{
     Error, Operation, Scope, Snapshot, append_session, initialize_session, latest_session,
-    pull_session, snapshot_session,
+    pull_page_session, snapshot_session,
 };
 use hyper::server::conn::http1;
 use hyper_util::{rt::TokioIo, service::TowerToHyperService};
@@ -307,7 +307,7 @@ async fn pull(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, S
         generation: p.generation,
     };
     let mut db = relay.connect().await?;
-    let rows = pull_session(&mut db, &digest, &scope, &p.channel, p.after, 128)
+    let (rows, more) = pull_page_session(&mut db, &digest, &scope, &p.channel, p.after, 128)
         .await
         .map_err(status)?;
     let messages:Vec<_>=rows.into_iter().map(|row|{
@@ -316,9 +316,7 @@ async fn pull(State(relay): State<Relay>, req: Request) -> Result<Json<Value>, S
             "device":row.device,"epoch":row.epoch,"channel":op.channel,"operation":op.op,"v":op.version,
             "cipher":STANDARD.encode(op.payload),"signature":STANDARD.encode(op.signature),"seq":row.seq})
     }).collect();
-    Ok(Json(
-        json!({"more":!messages.is_empty(),"messages":messages}),
-    ))
+    Ok(Json(json!({"more":more,"messages":messages})))
 }
 
 // Only the explicit synthetic configuration is eligible. Never fall back

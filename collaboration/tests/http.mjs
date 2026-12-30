@@ -524,7 +524,14 @@ await withServer(async()=>{
     cursors.length=0
     await fresh.sync()
     await fresh.syncComments()
-    assert.deepEqual(cursors,[['text',0],['text',1],['comment',0],['comment',1]])
+    assert.deepEqual(cursors,[['text',0],['comment',0]])
+    for(const channel of ['text','comment']){
+      const finalPage=await request('pull',a.token,{...pull,channel})
+      assert.equal(finalPage.more,false)
+      assert.equal(finalPage.messages.length,1)
+      const end=await request('pull',a.token,{...pull,channel,after:1})
+      assert.deepEqual(end,{messages:[],more:false})
+    }
     assert.equal(fresh.text,text)
     assert.equal(fresh.after,1)
     assert.equal(fresh.comments.length,1)
