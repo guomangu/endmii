@@ -65,8 +65,42 @@ function list(objects,params) {
     }).join('')+'</ListBucketResult>'
 }
 
-export async function startProvider(origin,{http=false}={}) {
-  const objects = new Map()
+function scopedLimit(req,root) {
+  const {method,url,headers:h} = req
+  if (method === 'GET' && url.startsWith('/?')) {
+    const params = new URLSearchParams(url.slice(2))
+    const prefix = params.get('prefix')
+    const token = params.get('continuation-token')
+    if (params.get('list-type') !== '2' || !/^[1-9]\d{0,2}$|^1000$/.test(params.get('max-keys')) ||
+        (token !== null && !/^[1-9]\d{0,9}$/.test(token)) ||
+        params.size !== (token === null ? 3 : 4) || !prefix?.startsWith(root) ||
+        (prefix !== root && !/^[a-f0-9]{64}\/revisions\/$/.test(prefix.slice(root.length)))) return -1
+    const canonical = [...params].map(([k,v]) => k+'='+encodeURIComponent(v)).sort().join('&')
+    return url === '/?'+canonical ? 0 : -1
+  }
+  if (!url.startsWith('/'+root)) return -1
+  const key = url.slice(root.length+1)
+  const probe = /^probes\/[a-f0-9]{64}$/.test(key)
+  const head = /^[a-f0-9]{64}\/head$/.test(key)
+  const limit = probe ? 32 : head ? 1024 :
+    /^[a-f0-9]{64}\/revisions\/[a-f0-9]{64}$/.test(key) ? 65536+29 :
+    /^[a-f0-9]{64}\/blocks\/[a-f0-9]{64}\/(?:[0-9]|1[0-5])$/.test(key) ? 4*1024**2+29 : -1
+  if (limit < 0) return -1
+  if (method === 'GET' || method === 'HEAD') return 0
+  if (method !== 'PUT') return -1
+  const create = h['if-none-match'], match = h['if-match']
+  if (create === '*' && match === undefined) return limit
+  if ((head || probe) && create === undefined && /^"[a-f0-9]{64}"$/.test(match)) return limit
+  return -1
+}
+
+export async function startProvider(origin,{http=false,persistent}={}) {
+  if (persistent && (!Number.isInteger(persistent.port) || persistent.port<1 || persistent.port>65534 ||
+      !/^guuu\/v2\/[a-f0-9]{64}\/$/.test(persistent.prefix) || !/^[a-f0-9]{64}$/.test(persistent.space)))
+    throw Error('Configuration de stockage invalide')
+  const root = persistent && persistent.prefix+'documents/v1/'+persistent.space+'/'
+  const objects = persistent ? persistent.objects : new Map()
+  const probes = new Map()
   const state = {ignoreCreate:false,ignoreMatch:false,hideETag:false,loseNextHead:false,preflights:0}
   const {key,cert,pin} = http ? {} : certificate()
   const createServer = http ? httpServer : httpsServer
@@ -86,17 +120,21 @@ export async function startProvider(origin,{http=false}={}) {
         res.setHeader('Access-Control-Allow-Private-Network','true')
         return respond(204)
       }
+      const limit = persistent ? scopedLimit(req,root) : 8*1024**2
+      if (limit < 0) return respond(403)
+      if (Number(h['content-length']) > limit) return respond(413)
       const chunks = []
       let total = 0
       for await (const chunk of req) {
         total += chunk.length
-        if (total > 8*1024**2) return respond(413)
+        if (total > limit) return respond(413)
         chunks.push(chunk)
       }
       const bytes = Buffer.concat(chunks)
       // Le banc HTTP réécrit seulement la destination après signature.
       const signed = http ? {headers:{...h,host},method:req.method,url:req.url} : req
       if (!authorized(signed,bytes)) return respond(403)
+      if (persistent && !persistent.getEnvelope()) return respond(403)
       const url = new URL(req.url,'https://'+host)
       const path = decodeURIComponent(url.pathname.slice(1))
       if (!path && req.method==='GET' && url.searchParams.get('list-type')==='2') {
@@ -104,13 +142,18 @@ export async function startProvider(origin,{http=false}={}) {
         return respond(200,list(objects,url.searchParams))
       }
       if (!path) return respond(400)
-      const previous = objects.get(path)
+      const probe = /\/probes\/[a-f0-9]{64}$/.test(path)
+      const table = probe ? probes : objects
+      if (req.method==='PUT' && (probe ? bytes.length!==32 : persistent && bytes.length<29)) return respond(400)
+      // CAS sans suspension entre lecture et remplacement.
+      const previous = table.get(path)
       if (!state.hideETag) res.setHeader('Access-Control-Expose-Headers','ETag')
-      if (h['if-none-match']==='*' && previous && !state.ignoreCreate) return respond(412)
-      if (h['if-match'] && h['if-match']!==previous?.etag && !state.ignoreMatch) return respond(412)
+      if (h['if-none-match']==='*' && previous && (persistent || !state.ignoreCreate)) return respond(412)
+      if (h['if-match'] && h['if-match']!==previous?.etag && (persistent || !state.ignoreMatch)) return respond(412)
       if (req.method==='PUT') {
         const etag = '"'+digest(bytes)+'"'
-        objects.set(path,{bytes,etag})
+        if (probe && !previous && probes.size>=128) probes.delete(probes.keys().next().value)
+        table.set(path,{bytes,etag})
         if (state.loseNextHead && path.endsWith('/head')) {
           state.loseNextHead = false
           return req.socket.destroy()
@@ -128,7 +171,7 @@ export async function startProvider(origin,{http=false}={}) {
       else res.destroy()
     }
   })
-  server.listen(0,'127.0.0.1')
+  server.listen(persistent ? persistent.port+1 : 0,'127.0.0.1')
   await once(server,'listening')
   const port = server.address().port
   const baseUrl = http ? 'http://127.0.0.1:'+port : 'https://'+host
