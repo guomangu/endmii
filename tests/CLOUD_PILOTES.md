@@ -35,6 +35,7 @@ npm run build --prefix tests/studio
 | [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
 | [Sauvegarde du relais](team/README.md#sauvegarde-et-reprise) | Arrêter le relais sélectif et conserver le témoin sur le poste de confiance | Consulter en quarantaine. Seul `transfer` gèle la source et permet la bascule. [Reprendre une interruption](team/README.md#reprendre-un-transfert-interrompu) |
+| [Perte totale du relais](team/README.md#reconstruire-après-perte-du-relais) | Rejouer la sauvegarde signée sur le poste de confiance et choisir une version | Ouvrir la nouvelle copie avec le nouveau kit administrateur |
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
 
@@ -72,6 +73,7 @@ node tests/browser/team-members.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
+node tests/browser/team-rebuild.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs

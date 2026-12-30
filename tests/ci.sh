@@ -41,7 +41,7 @@ npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
 npm ci --prefix tests/team --ignore-scripts --no-audit
-node --test tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs
+node --test tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs tests/team/browser-history.test.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
 node tests/browser/team-comments.mjs
@@ -51,6 +51,7 @@ node tests/browser/team-members.mjs
 node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
+node tests/browser/team-rebuild.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs

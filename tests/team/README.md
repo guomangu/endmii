@@ -283,3 +283,34 @@ Ces commandes ne convertissent pas une sauvegarde ordinaire en transfert. Elles 
 **Pertes possibles.** Les modifications postérieures à la sauvegarde, les files locales, les brouillons et la présence ne sont pas récupérés. Les invitations en attente doivent être recréées. Un témoin local ne détecte ni le retour simultané de tout le poste de confiance et du relais à un état ancien, ni un retrait plus récent jamais enregistré sur ce poste. Le gel préalable empêche une nouvelle révocation sur la source officielle après émission de l’attestation. Il ne protège pas contre une autre copie active créée en dehors de ce parcours. Ne pas activer si la fraîcheur réelle est incertaine. Aucune garantie contre une horloge locale faussée ou un administrateur compromis.
 
 Le [test Chromium](../browser/README.md#reprise-sur-profils-vierges) a mesuré sur une petite note fictive 0,17 s de sauvegarde, 0,16 s de reprise du transfert, 0,17 s de restauration, 0,25 s de reprise de l’activation puis 1,04 s pour rouvrir la note sur un profil vierge. Ces mesures locales excluent l’intervention humaine et la distribution des kits. Elles ne fixent aucun délai garanti. Vérifier les refus avec `node --test tests/team/browser-backup.test.mjs`.
+
+## Reconstruire après perte du relais
+
+Cette procédure part d’une [sauvegarde signée](#sauvegarde-et-reprise) et du dossier de confiance d’origine. Elle reste utilisable sans le relais et après expiration du témoin. Elle ne lève jamais la quarantaine et ne permet pas de retrouver des clés perdues. Les commandes utilisent les chemins absolus `kits` et `archive` décrits plus haut. Exécuter toutes les étapes de préparation sur le poste privé, avec les dépendances du pilote équipe.
+
+**Choisir la révision.** L’[outil de consultation](browser-history.mjs) vérifie l’archive puis rejoue le journal. Un numéro correspond au nombre d’opérations de texte appliquées, pas à une heure. La révision 0 est vide. Pour les exports ci-dessous, remplacer 1 par une révision disponible. Sans numéro, la dernière est utilisée.
+
+```bash
+node tests/team/browser-history.mjs "$kits" "$archive" --list
+revision=1
+travail=$(mktemp -d)
+node tests/team/browser-history.mjs "$kits" "$archive" "$travail/note.txt" "$revision"
+node tests/team/browser-history.mjs "$kits" "$archive" "$travail/discussions.json" "$revision"
+```
+
+Le TXT ne contient que la note. Le JSON inclut le texte et les discussions, y compris les réponses et les fils détachés. Les deux fichiers sont **en clair**. Les commentaires ont leur propre séquence et ne permettent pas de déduire leur date exacte par rapport aux éditions. Les positions sont interprétées sur la version choisie. Conserver l’archive signée et les kits initiaux séparément pour vérifier à nouveau l’historique. Un export en clair seul n’est pas une preuve.
+
+**Créer la copie collaborative.** Choisir deux nouveaux dossiers distincts sous un parent privé en mode 0700 et un port local libre. Les exports précédents sont facultatifs. La [reconstruction](browser-rebuild.mjs) lit directement la sauvegarde.
+
+```bash
+nouveaux_kits="$travail/kits"
+nouvel_etat="$travail/relais"
+node tests/team/browser-rebuild.mjs "$kits" "$archive" "$revision" "$nouveaux_kits" "$nouvel_etat" 18773
+node tests/team/browser-server.mjs --resume "$nouvel_etat"
+```
+
+Ouvrir l’adresse affichée dans un profil vierge avec le seul fichier `admin-1.json` des **nouveaux** kits. Vérifier le texte et la provenance déclarée, qui indique la version et l’empreinte SHA-256 de l’image SQLite signée. L’espace, le document, les jetons et toutes les clés sont neufs. Les profils de démonstration conservent des noms familiers mais représentent de nouvelles identités. Aucun kit n’est distribué automatiquement. Conserver tous les fichiers sur le poste de confiance et décider séparément de chaque remise de kit. Ne transmettre au relais ni le dossier des kits ni l’archive ni les exports.
+
+La nouvelle note commence avec une seule version chiffrée et signée par le nouvel administrateur, limitée à 64 000 unités UTF-16. La limite d’image est de 128 Mio. Les fils historiques restent consultables dans l’archive. Aucun ancien droit, invitation, appareil, curseur, instantané ni opération en attente n’est importé. La récupération est limitée aux données effectivement sauvegardées. Ne pas réutiliser un dossier partiellement créé après un échec.
+
+Valider avec `node --test tests/team/browser-history.test.mjs` et le [test sur profil vierge](../browser/README.md#reconstruction-après-perte-du-relais).

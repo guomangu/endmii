@@ -239,3 +239,7 @@ Avec les dépendances de coédition, exécuter `node tests/browser/team-members.
 ## Reprise sur profils vierges
 
 Exécuter `node tests/browser/team-recovery.mjs` avec les dépendances de coédition. Le [test](team-recovery.mjs) conserve une ancienne archive, retire Bob, effectue une rotation et restaure une seconde archive. Il vérifie le TXT historique, la quarantaine durable, la reprise des commentaires et de l’instantané, le refus de Bob et une nouvelle édition. Le test termine réellement deux processus par `SIGKILL` après le gel et après la levée de quarantaine. Il vérifie les reprises répétées et le refus d’une deuxième destination. Les durées indiquées incluent le lancement des outils locaux. Voir les [limites de reprise](../team/README.md#sauvegarde-et-reprise).
+
+## Reconstruction après perte du relais
+
+Avec les dépendances du pilote équipe, lancer `node tests/browser/team-rebuild.mjs`. Le [parcours sur profil vierge](team-rebuild.mjs) perd le relais de test, sélectionne une révision antérieure et contrôle la provenance, le refus des anciens kits et l’édition dans le nouvel espace. Voir la [procédure hors ligne](../team/README.md#reconstruire-après-perte-du-relais).
