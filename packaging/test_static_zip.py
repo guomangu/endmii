@@ -42,6 +42,46 @@ class StaticZipTest(unittest.TestCase):
         revision, = re.findall(r"^Release: (\d+)\.fc\d+$", rpm, re.M)
         self.assertEqual(re.findall(r"^Version: \$version-(\d+)$", deb, re.M), [revision])
 
+    def check_rc58_graph(self, archive, expected, prefix):
+        self.assertEqual(len(archive.namelist()), 146)
+        self.assertFalse(any(re.search(r"(?:^|/)(?:team/|documents/|(?:g[0-9a-f]{20}-)?lab\.js$|drive-lab\.html$)", name)
+                             for name in archive.namelist()))
+        # Derive the namespace from the actual sources, never a published ZIP hash.
+        graph = hashlib.sha256(b"GUUU-static-v1\0")
+        for name in expected:
+            source = (ROOT / "portable" / name).read_bytes()
+            graph.update(name.encode() + b"\0" + hashlib.sha256(source).digest())
+        self.assertEqual(prefix, "g" + graph.hexdigest()[:20] + "-")
+        html = archive.read("index.html").decode()
+        self.assertNotIn("data-drive-lab", html)
+        self.assertEqual(re.findall(r"<script\b[^>]*>", html, re.I),
+                         [f'<script type="module" src="./{prefix}{name}.js">'
+                          for name in ("app", "accounts", "appearance")])
+
+        # The only unshipped dependencies are two deferred imports behind the
+        # explicit loopback entry point. No distributed module calls that entry.
+        for name in archive.namelist():
+            if not name.endswith(".js"):
+                continue
+            js = archive.read(name).decode()
+            if name == prefix + "app.js":
+                self.assertEqual(js.count("installDriveLab"), 1)
+                start = js.index("export async function installDriveLab()")
+                guard = js.index("!driveLabPage()", start)
+                for condition in ("location.protocol==='http:'", "location.hostname==='127.0.0.1'",
+                                  "location.href===location.origin+'/drive-lab.html'",
+                                  "import.meta.url===location.origin+'/app.js'",
+                                  "script.dataset.driveLab==='v1'"):
+                    self.assertIn(condition, js[:start])
+                for module in ("drive-panel", "drive-copy"):
+                    lazy = f"import('./documents/{module}.js')"
+                    self.assertEqual(js.count(lazy), 1)
+                    self.assertGreater(js.index(lazy), guard)
+                    js = js.replace(lazy, "")
+            else:
+                self.assertNotIn("installDriveLab", js)
+            self.assertNotRegex(js, r"""[\x22\x27`]\./(?:team/|documents/|lab\.js)""")
+
     def test_assets_and_reproducibility(self):
         target = ROOT / "target"
         target.mkdir(exist_ok=True)
@@ -68,6 +108,7 @@ class StaticZipTest(unittest.TestCase):
                     self.assertIn(asset, expected)
                 html = archive.read("index.html")
                 prefix = re.search(rb'src="\./(g[0-9a-f]{20}-)app\.js"', html)[1].decode()
+                self.check_rc58_graph(archive, expected, prefix)
                 def public(name):
                     return prefix+name if name.endswith((".css", ".js")) and name != "media-sw.js" else name
                 self.assertEqual(archive.namelist(), sorted([*map(public, expected), *legal_files()]))
