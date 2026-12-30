@@ -29,7 +29,7 @@ fi
 node --check desktop/src/keyring.js
 node --test desktop/src/keyring.test.mjs
 node --test tests/background.mjs
-node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,s3-guard}.mjs
+node --test tests/cloud-{conditions,mixed,storage,documents,text,drive-copy,s3-guard,transfer}.mjs
 node tests/browser/cloud-documents.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
@@ -41,12 +41,13 @@ npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
 npm ci --prefix tests/team --ignore-scripts --no-audit
-node --test tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs
+node --test tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs
 node tests/browser/team.mjs
 node tests/browser/team-clients.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
+node tests/browser/team-transfer.mjs
 node portable/tests/catalog-folders.mjs
 node portable/tests/catalog-families.mjs
 node --test desktop/src/local_state.test.mjs portable/tests/catalog-{summary,v5,format,grammar,repair,page,job,automatic,integration,art,relations,online,store,engine,corpus,additional,api,batch,resume,resume-integration,shop,cover-metadata,transport,knowledge,scheduler}.mjs
