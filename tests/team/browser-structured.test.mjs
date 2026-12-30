@@ -40,13 +40,16 @@ async function fixture(t,populate){
 }
 
 const cases={
-  async rich(c){
-    await c.initializeRich()
+  async rich(c,imported=false){
+    const source={name:'Source.guuu.json',format:'rich',revision:'f'.repeat(64)}
+    const rich={v:1,title:'Titre',comments:[],blocks:[{id:'p',type:'paragraph',text:''}]}
+    if(imported)await c.initializeRich(rich,{...source,rich})
+    else await c.initializeRich()
     await c.sync()
     await c.editRich({id:c.rich.blocks[0].id,index:0,length:0,value:'Texte structuré'})
     await c.editRich({add:'table'})
     await c.sync()
-    return {rich:c.rich}
+    return imported?{rich:c.rich,source}:{rich:c.rich}
   },
   async pdf(c){
     const hash='a'.repeat(64),pages=[[0,0,200,100]]
@@ -130,11 +133,12 @@ async function verifyRebuilt(root,dest,relay,old,original){
   assert.equal(recovered.recovery.digest,original.digest)
   assert.equal(recovered.recovery.revision,original.revision)
   assert.deepEqual(recovered.recovery.authors,Array(original.revision).fill(old.device))
-  for(const key of [original.kind,'board','calendar','details'])
+  for(const key of [original.kind,'source','board','calendar','details'])
     if(key in original)assert.deepEqual(recovered[key],original[key])
 }
 
-for(const [kind,populate] of Object.entries(cases))test('Secours structuré et refus de conversion : '+kind,async t=>{
+const scenarios=[...Object.entries(cases),['rich',c=>cases.rich(c,true),' · copie personnelle']]
+for(const [kind,populate,label=''] of scenarios)test('Secours structuré et refus de conversion : '+kind+label,async t=>{
   const {root,kits,directory,archive,file,password,kit,expected,signer}=await fixture(t,populate)
   const latest=await readHistory(kits,archive)
   assert.equal(latest.kind,kind)
@@ -144,6 +148,7 @@ for(const [kind,populate] of Object.entries(cases))test('Secours structuré et r
   await assert.rejects(readHistory(kits,archive,0))
   const first=await readHistory(kits,archive,1)
   assert.equal(first.kind,kind)
+  assert.deepEqual(first.source,expected.source)
   assert.equal(first.revision,1)
   assert.notDeepEqual(first[kind],latest[kind])
   const cli=(name,...args)=>spawnSync(process.execPath,[fileURLToPath(new URL('./browser-'+name+'.mjs',import.meta.url)),kits,archive,...args])
