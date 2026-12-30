@@ -1,5 +1,7 @@
 # Équipe dans le client portable
 
+Chaque client possède son propre [cache de clés publiques](web-signatures.mjs). Seules les clés Ed25519 importées depuis son annuaire sont réutilisées. Chaque message et instantané nécessite une nouvelle vérification de signature. La fermeture vide le cache.
+
 Le client navigateur de coédition réunit l’[interface](browser.html), la [gestion de session](browser.js), le [modèle Yjs](client.mjs), les [signatures](web-signatures.mjs), la [file chiffrée](browser-outbox.mjs) et les [preuves locales](browser-proof.mjs). Le navigateur chiffre et signe les contributions. Il utilise le relais local pour la coordination et le journal. Les clés privées restent dans le navigateur pendant la session. Ces fichiers sont hors du ZIP RC58.
 
 
