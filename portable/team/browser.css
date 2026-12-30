@@ -94,7 +94,7 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 .project-panel #project-form,.project-panel #project-board>div{padding:14px;background:#eff5f0;border-radius:14px}
 #project-board,#project-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #project-fields label:first-child{grid-column:1/-1}
-#project-fields select{display:block;width:100%;color:inherit;background:white;font:inherit;padding:10px;border:1px solid #abc2b8;border-radius:10px;margin:8px 0 16px}
+#document-slot,#project-fields select{display:block;width:100%;color:inherit;background:white;font:inherit;padding:10px;border:1px solid #abc2b8;border-radius:10px;margin:8px 0 16px}
 .project-panel .project-card{display:block;text-align:left;width:100%;margin-bottom:8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .project-card small{display:block;color:#48645d;font-weight:400;font-size:.85rem}
 #project-conflict,#project-warning{border-inline-start:4px solid #af631f;background:#fff4dc;padding:12px;margin-block:12px}

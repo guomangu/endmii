@@ -8,7 +8,7 @@
   <script type="module" src="/browser.js"></script>
 </head>
 <body>
-<header><strong>GUUU</strong><span>Coédition locale</span><button id="close" hidden>Fermer la session</button>
+<header><strong>GUUU</strong><span>Coédition locale</span><span id="current-document" hidden></span><button id="close" hidden>Fermer la session</button>
   <button type="button" id="go-personal" hidden>Mes notes</button>
 </header>
 <main>
@@ -16,6 +16,16 @@
     <p class="tag">Laboratoire de chiffrement</p>
     <h1>Une note, plusieurs appareils</h1>
     <p>Utilisez un profil de navigateur par appareil. Ouvrez un kit de test différent dans chacun pour retrouver le même texte.</p>
+    <div id="document-choice" hidden>
+      <label for="document-slot">Document de l’espace</label>
+      <select id="document-slot" autocomplete="off" aria-describedby="document-example">
+        <option value="1">Document 1</option>
+        <option value="2">Document 2</option>
+        <option value="3">Document 3</option>
+        <option value="4">Document 4</option>
+      </select>
+      <p id="document-example" aria-live="polite"></p>
+    </div>
     <label for="kit">Kit de cet appareil · JSON</label>
     <input type="file" id="kit" accept=".json,application/json" aria-describedby="warning">
     <p id="warning">Le kit contient des clés privées. Gardez-le sur votre appareil et utilisez uniquement des données fictives.</p>
