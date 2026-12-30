@@ -45,7 +45,7 @@ npm run build --prefix tests/studio
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
 
-Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, port et profil pour retrouver IndexedDB. Arrêter les serveurs avec Ctrl+C après export. Le studio conserve tout en mémoire et ses exports sont en clair. Les notes PDF disparaissent à l’import suivant. Seule la copie PDF exportée matérialise les annotations.
+Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, port et profil pour retrouver IndexedDB. Arrêter les serveurs avec Ctrl+C après export. Le studio conserve ses données en mémoire. Pour retrouver les notes après fermeture, enregistrer explicitement [la couche PDF chiffrée](studio/README.md#pdf) avant de quitter. Les autres exports, y compris la copie PDF annotée, restent en clair.
 
 ## Reprendre sans écraser
 
@@ -53,7 +53,7 @@ Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, 
    Pour les notes synchronisées, [sauvegarder toutes les versions et les branches](../portable/documents/README.md#sauvegarder-les-notes-synchronisées) avant d’arrêter le serveur.
 2. **Conflit.** Conserver le brouillon et exporter son texte avant toute résolution. Une révision concurrente reste disponible comme branche. Ne restaurer que la version choisie explicitement. Cette opération crée une nouvelle révision.
    Pour [reprendre une saisie hors ligne](../portable/documents/README.md#brouillons-hors-ligne), conserver le serveur actif et rouvrir la note dans le même profil après reconnexion.
-3. **Studio.** Ouvrir une page vierge avant de réimporter le JSON, puis l’ICS pour les événements. Une importation remplace les événements précédemment ouverts. Garder les PDF originaux et leurs copies séparément. Le HTML de consultation exclut les commentaires.
+3. **Studio.** Ouvrir une page vierge avant de réimporter le JSON, puis l’ICS pour les événements. Une importation remplace les événements précédemment ouverts. Rouvrir le PDF original à l’octet près, choisir `annotations.guuu`, saisir le mot de passe et restaurer. Vérifier la page et la position à un autre zoom. Conserver l’original et la copie PDF annotée séparément. Le HTML de consultation exclut les commentaires.
 4. **Relais.** La démonstration crée ses propres répertoires temporaires. Pour simuler la remise en service d’une sauvegarde ancienne, elle appelle le relais sur une copie avec `--restored`. La quarantaine interdit lectures et écritures. Ne pas lever ce blocage à partir d’une base dont les autorisations peuvent être périmées. Réconcilier d’abord les droits et les époques depuis une autorité à jour. Une [archive signée du pilote sélectif](team/README.md#sauvegarde-et-reprise) dispose d’une procédure distincte avec témoin indépendant.
 5. **Arrêt du pilote.** Interrompre les serveurs, conserver les exports utiles et rouvrir séparément le client RC58. Aucune migration de données utilisateur ne fait partie du test.
 

@@ -599,6 +599,6 @@ La [sauvegarde indépendante](documents/README.md#sauvegarder-les-notes-synchron
 
 Le [transfert chiffré vers une équipe](documents/README.md#copier-une-note-vers-une-équipe) est réservé aux pilotes locaux.
 
-Le [transfert riche](documents/README.md#transfert-riche-dans-les-deux-sens) crée une copie indépendante. La [navigation locale entre Documents et Équipe](team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace. La [coédition par blocs](team/README.md#coédition-par-blocs) démarre sur une équipe vierge.
+La [couche chiffrée de notes PDF](documents/README.md#couche-pdf-du-studio) est utilisée uniquement dans le studio local. Le [transfert riche](documents/README.md#transfert-riche-dans-les-deux-sens) crée une copie indépendante. La [navigation locale entre Documents et Équipe](team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace. La [coédition par blocs](team/README.md#coédition-par-blocs) démarre sur une équipe vierge.
 
 Le [transfert chiffré du Drive vers Notes](documents/README.md#transférer-une-version-du-drive-vers-les-notes) permet de copier une révision confirmée dans le laboratoire de synchronisation.

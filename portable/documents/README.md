@@ -10,6 +10,10 @@ Depuis la racine du projet, lancer `python3 -m http.server 8765 --bind 127.0.0.1
 
 Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le test Chromium](../../tests/browser/README.md). Les essais automatisés utilisent des profils éphémères.
 
+## Couche PDF du studio
+
+Le [module de sauvegarde des annotations](pdf-annotations.js) fournit au [studio isolé](../../tests/studio/README.md#pdf) la lecture et l’écriture chiffrées d’un fichier de notes séparé du PDF. Les coordonnées utilisent les limites des pages de l’original. Aucun rendu PDF, envoi réseau ou rattachement automatique aux notes synchronisées dans ce module.
+
 ## Documents riches
 
 Dans Documents local ou dans les [notes synchronisées](#comparer-deux-versions-dans-le-navigateur), choisir **Nouveau document riche**. Ajouter des titres, paragraphes, listes ou tableaux. Les commentaires sont attachés aux blocs par identifiant. Supprimer un bloc détache ses commentaires. Le [composant visuel](rich-editor.js) traite la saisie comme du texte, sans exécuter le balisage. Attendre la confirmation du brouillon chiffré puis enregistrer une version pour la publier ou l’archiver.

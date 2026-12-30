@@ -41,6 +41,7 @@ node tests/browser/sync-restart.mjs
 node tests/browser/sync-archive.mjs
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
+node --test tests/cloud-pdf-notes.mjs
 npm test --prefix tests/studio
 npm ci --prefix portable/team --ignore-scripts --no-audit
 node --test tests/team/rich-y.test.mjs tests/team/rich-client.test.mjs tests/team/portable.test.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/team/web-signatures.test.mjs tests/team/snapshot.test.mjs tests/team/initialize.test.mjs tests/team/comments.test.mjs tests/team/presence.test.mjs tests/team/browser-rotate.test.mjs tests/team/browser-backup.test.mjs tests/team/browser-history.test.mjs tests/team/browser-rescue.test.mjs
