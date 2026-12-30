@@ -1,0 +1,7 @@
+# Journal PostgreSQL
+
+Lancer depuis la racine du projet `bash collaboration/check.sh`, la recette isolée décrite dans le [guide de la crate](../README.md). Le test `journal` attend un schéma neuf avec sa migration déjà appliquée. Le test `restart` est explicitement lancé par la recette après arrêt puis redémarrage du même cluster. Les connexions utilisent exclusivement le socket Unix privé sous `/tmp/guuu-pg-*`. Aucun test ne vide une base.
+
+Les deux organisations fictives partagent tous les identifiants locaux. Trois auteurs utilisent des connexions indépendantes. Une course de révision doit avoir un seul gagnant. Une publication concurrente au retrait doit soit précéder celui-ci, soit être refusée. Après redémarrage, la recette vérifie la continuité, les permissions, la dernière charge et la déduplication avec une ancienne révision attendue.
+
+Les clés, signatures et charges sont des octets synthétiques. Ces essais contrôlent leur conservation et les contraintes du stockage, sans vérifier de signature cryptographique ni simuler un fournisseur d’identité.
