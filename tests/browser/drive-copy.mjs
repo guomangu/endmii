@@ -26,6 +26,7 @@ async function recover(bytes){
   await dest.goto('https://documents.invalid/documents/index.html')
   await dest.fill('#password','nouveau profil de test')
   await dest.click('#unlock')
+  await dest.click('summary')
   async function restore(buffer,password,ok){
     await dest.fill('#archivePassword',password)
     await dest.setInputFiles('#archiveFile',{name:'copies-drive.guuu',mimeType:'application/octet-stream',buffer})

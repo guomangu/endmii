@@ -16,7 +16,7 @@ npm run build --prefix tests/studio
 
 ## Lancer
 
-**Drive fictif** — Ne saisir aucun secret réel. Les comptes et le stockage simulé existent uniquement en mémoire. Aucun envoi vers un fournisseur. Même une copie exportée vers ce Drive disparaît au rechargement. Les données chiffrées d’IndexedDB peuvent subsister mais deviennent inaccessibles depuis les nouveaux comptes. Fermer la session de test et effacer les données de cette origine après l’essai.
+**Drive fictif** — Ne saisir aucun secret réel. Les comptes et le stockage simulé existent uniquement en mémoire. Aucun envoi vers un fournisseur. Même une copie exportée vers ce Drive disparaît au rechargement. Les données chiffrées d’IndexedDB peuvent subsister mais deviennent inaccessibles depuis les nouveaux comptes. Pour garder les révisions avant rechargement, [télécharger l’archive des copies](../portable/documents/README.md#copie-depuis-le-drive-fictif) puis vérifier la restauration dans Documents vierge. Fermer la session de test et effacer les données de cette origine après l’essai.
 
 | Pilote | Commande | Premier essai |
 |---|---|---|

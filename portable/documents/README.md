@@ -15,9 +15,14 @@ Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le
 Le [laboratoire](../../tests/browser/README.md#drive-fictif) ouvre deux Drives fictifs v1 et v2. Dans **Fichiers**, choisir **Éditer une copie** sur **Essai.md** ou **Note.txt**. [drive-panel.js](drive-panel.js) demande un mot de passe de test distinct de 12 caractères minimum. Ne saisir aucun secret réel. Seul un propriétaire de test déverrouillé peut ouvrir une copie TXT ou MD UTF-8 de 2 Mio maximum.
 
 [drive-copy.js](drive-copy.js) importe une version indépendante. Modifier le texte, enregistrer une version puis restaurer une version précédente. **Exporter une copie dans le Drive** crée un fichier distinct dans le dossier source du Drive simulé. L’original reste intact. Aucun envoi externe.
+
+Pour conserver **toutes les copies de la partition active et leurs révisions**, enregistrer chaque brouillon puis choisir un mot de passe d’archive distinct du profil local (12 caractères minimum). Cliquer sur **Télécharger l’archive**. Un brouillon dans une autre copie bloque aussi la sauvegarde. Le fichier `copies-drive.guuu` exclut les autres comptes, les fichiers Drive non importés et les identifiants de connexion.
+
+Après arrêt du Drive, lancer Documents comme indiqué en haut de page. Créer un profil vierge avec un mot de passe différent de celui de l’archive. Déplier **Archive chiffrée**, saisir le mot de passe de sauvegarde et sélectionner le fichier. Vérifier les titres et versions avant d’effacer les données du navigateur.
+
 Pour conserver le texte avant rechargement ou changement de mot de passe Drive, fermer le panneau après export et cliquer sur **Télécharger** sur la ligne du nouveau fichier `Copie-…`. Ce fichier en clair exclut l’historique. Le protéger et vérifier son contenu.
 
-Les versions et brouillons chiffrés dans IndexedDB sont séparés par version du coffre, identifiant de session du coffre, identifiant de connexion et empreinte de l’enveloppe. Une rotation de l’enveloppe change cette partition, sans migration automatique. Pour tester la reprise, verrouiller puis utiliser **Rouvrir v1** ou **Rouvrir v2** dans la même page avec le même mot de passe de copie. Recharger recrée les comptes et les Drives en mémoire. Tout travail, y compris les exports dans ces Drives, devient alors inaccessible même si les données chiffrées subsistent dans IndexedDB.
+Les versions et brouillons chiffrés dans IndexedDB sont séparés par version du coffre, identifiant de session du coffre, identifiant de connexion et empreinte de l’enveloppe. Une rotation de l’enveloppe change cette partition, sans migration automatique. Pour tester la reprise, verrouiller puis utiliser **Rouvrir v1** ou **Rouvrir v2** dans la même page avec le même mot de passe de copie. Recharger recrée les comptes et les Drives en mémoire. Le contenu non téléchargé, y compris les exports dans ces Drives, devient alors inaccessible même si les données chiffrées subsistent dans IndexedDB.
 
 ## Adaptateur de versions
 
