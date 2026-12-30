@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-30T22:06:38+01:00_
+_Dernière mise à jour : 2026-12-30T22:10:52+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Reprise de reconstruction interrompue** (`IN_PROGRESS` — 2026-12-30T22:06:38+01:00)
-  - Garantir qu’une coupure au milieu de la publication des kits et du relais ne permet pas d’utiliser un état incomplet. Tester arrêt forcé et reprise sans écrasement.
+- [ ] **Cloud · Journal transactionnel PostgreSQL** (`IN_PROGRESS` — 2026-12-30T22:10:52+01:00)
+  - Développer le stockage Rust isolé du service de collaboration et éprouver la séparation des organisations, les écritures concurrentes, les révocations et les reprises sur PostgreSQL local.
