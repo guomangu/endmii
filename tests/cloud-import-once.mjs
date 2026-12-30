@@ -78,3 +78,23 @@ test('Collision de contenu, isolation des espaces et des sources, verrouillage',
   await assert.rejects(docs.importOnce(file),/verrouillés/)
   assert.equal((await open().list()).length,2)
 })
+
+test('Copie riche interrompue, reprises concurrentes et rejeu après édition',async()=>{
+  const {open,store,rows}=await fixture()
+  const data=text=>encode(JSON.stringify({v:1,title:'Essai',blocks:[{id:'p',type:'paragraph',text}],comments:[]}))
+  const file={name:'Copie équipe.guuu.json',format:'rich',revision:randomId(),bytes:data('Original')}
+  await assert.rejects(open().importOnce({...file,bytes:encode('{}')}))
+  assert.equal(rows.size,0)
+  store.before=path=>{if(path.endsWith('/head')) throw Error('interruption')}
+  await assert.rejects(open().importOnce(file),/interruption/)
+  assert.deepEqual(await open().list(),[])
+  store.before=null
+  const pair=await Promise.all([open().importOnce(file),open().importOnce(file)])
+  assert.deepEqual(pair.map(r=>r.status).sort(),['duplicate','published'])
+  const {id}=pair[0],docs=open(),{revision}=await docs.read(id)
+  const bytes=data('Suite personnelle')
+  await docs.update(id,revision,{bytes})
+  assert.deepEqual(await docs.importOnce(file),{id,status:'duplicate'})
+  assert.deepEqual(await docs.exportBytes(id),bytes)
+  assert.notEqual((await open('autre').importOnce(file)).id,id)
+})
