@@ -85,7 +85,8 @@
     </section>
     <section id="team-copy" hidden>
       <h2>Copier une version vers une équipe</h2>
-      <p>Choisissez une version publiée dans l’historique. La copie chiffrée contient son nom, son identifiant de révision et son texte, sans historique ni brouillon. Limite de 64 000 caractères.</p>
+      <p>Choisissez une version publiée dans l’historique. La copie chiffrée conserve la version choisie, sans historique ni brouillon. Limite de 64 000 caractères.</p>
+      <p id="team-rich-help" hidden>De 1 à 128 blocs. Les listes doivent avoir 3 éléments et les tableaux 2 lignes et 2 colonnes. Les images, liens, commentaires et retours chariot ne sont pas acceptés. Une version incompatible sera refusée.</p>
       <div class="actions">
         <label>Mot de passe distinct pour le transfert
           <input id="team-password" type="password" minlength="12" maxlength="4096" autocomplete="off" placeholder="12 caractères minimum">
@@ -93,6 +94,25 @@
         <button id="team-export">Télécharger la version sélectionnée</button>
       </div>
       <p id="team-status" role="status"></p>
+    </section>
+    <section id="team-import">
+      <h2>Importer un document d’équipe</h2>
+      <p>Choisissez la copie chiffrée d’un document riche. L’import crée un document indépendant, sans les droits ni l’historique de l’équipe.</p>
+      <div id="team-fields">
+        <div class="actions">
+          <label>Copie .guuu · 512 Kio maximum<input id="team-file" type="file" accept=".guuu"></label>
+          <label>Mot de passe du transfert<input id="team-import-password" type="password" maxlength="4096" autocomplete="off"></label>
+          <button id="team-preview">Vérifier la copie</button>
+        </div>
+      </div>
+      <div id="team-review" hidden>
+        <label>Aperçu privé<textarea id="team-text" readonly autocomplete="off" spellcheck="false"></textarea></label>
+        <div class="actions">
+          <button class="primary" id="team-confirm">Créer un document distinct</button>
+          <button id="team-cancel">Annuler</button>
+        </div>
+      </div>
+      <p id="team-import-status" role="status"></p>
     </section>
     <section id="archive">
       <h2>Archive chiffrée</h2>

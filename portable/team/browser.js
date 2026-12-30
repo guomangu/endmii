@@ -1,5 +1,5 @@
 import {signAcceptance} from './web-signatures.mjs'
-import {readTransfer} from '../documents/team-transfer.js'
+import {readTransfer,writeTeamRich} from '../documents/team-transfer.js'
 import {teamClient} from './client.mjs'
 import {browserProof} from './browser-proof.mjs'
 import {openBrowserOutbox} from './browser-outbox.mjs'
@@ -370,7 +370,7 @@ el('transfer-preview').onclick=async()=>{
     if (active!==s || transfer!==s.transfer) return
     check(blank(s))
     transfer.preview=preview
-    el('transfer-text').value=preview.text
+    el('transfer-text').value=preview.format==='rich' ? previewRich(preview.rich) : preview.text
     el('transfer-name').textContent=preview.name
     el('transfer-revision').textContent=preview.revision
     el('transfer-review').hidden=el('transfer-confirm').hidden=false
@@ -392,7 +392,8 @@ el('transfer-confirm').onclick=async()=>{
   transferStatus('Publication en cours…')
   let message='Copie partagée.', failed=false
   try {
-    await s.client.initialize(transfer.preview)
+    if(transfer.preview.format==='rich') await s.client.initializeRich(transfer.preview.rich)
+    else await s.client.initialize(transfer.preview)
     if (active!==s) return
     await s.client.sync(); await pullComments(s)
   } catch (error) {
@@ -943,6 +944,9 @@ if (document.documentElement.dataset.teamLab==='local' &&
 
 const richNames={heading:'Titre',paragraph:'Paragraphe',list:'Liste',table:'Tableau'}
 function resetRich(){
+  el('rich-title').textContent=''
+  el('rich-export-password').value=el('rich-export-status').textContent=''
+  el('rich-export-panel').hidden=true
   el('rich-editor').hidden=el('rich-init').hidden=true
   el('rich-blocks').replaceChildren()
   el('rich-limit').textContent=''
@@ -968,6 +972,9 @@ function richControls(s){
   el('rich-init').disabled=!s.online || s.running || s.sending
   if(!s.fields) return
   const count=richLength(s), blocks=el('rich-blocks').childElementCount
+  el('rich-export-panel').hidden=s.reader || s.blocked || s.rotating
+  if(el('rich-export-panel').hidden) el('rich-export-password').value=''
+  el('rich-export').disabled=s.running || s.sending || s.saving || !eligible(s)
   el('rich-tools').hidden=s.reader
   for(const button of el('rich-tools').children)
     button.disabled=!!(s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.running || blocks>=128)
@@ -989,6 +996,7 @@ function reflectRich(s){
     el('download').textContent='Télécharger une copie JSON'
     s.fields=[]
   }
+  el('rich-title').textContent=s.client.rich.title ?? 'Document riche partagé'
   const blocks=el('rich-blocks')
   const existing=new Map([...blocks.children].map(box=>[box.dataset.id,box]))
   const old=new Map(s.fields.map(field=>[JSON.stringify(field.path),field]))
@@ -1082,3 +1090,67 @@ async function richAction(type){
 }
 el('rich-init').onclick=()=>richAction()
 for(const type of Object.keys(richNames)) el('rich-add-'+type).onclick=()=>richAction(type)
+
+function previewRich({title,blocks}) {
+  const content = blocks.map((block,i) => {
+    const prefix = (i+1)+' · '
+    switch (block.type) {
+      case 'heading': return prefix+'Titre\n'+block.text
+      case 'paragraph': return prefix+'Paragraphe\n'+block.text
+      case 'list': return prefix+'Liste\n'+block.items.map(text=>'• '+text).join('\n')
+      case 'table': return prefix+'Tableau\n'+block.rows.map(row=>row.join('  │  ')).join('\n')
+      default: throw Error('Bloc incompatible.')
+    }
+  })
+  return [title,...content].join('\n\n')
+}
+
+el('rich-export').onclick=async()=>{
+  const s=active
+  if(!s?.fields || s.running || s.saving || !eligible(s)) return
+  const password=el('rich-export-password').value
+  el('rich-export-password').value=''
+  const output=el('rich-export-status')
+  output.dataset.error='false'
+  output.textContent='Vérification de la version partagée…'
+  const after=s.client.after
+  const guard=()=>{
+    check(active===s && !s.blocked && !s.rotating && !s.reader && s.online &&
+      !s.dirty && !s.composing && !s.client.pending && s.client.after===after)
+  }
+  s.sending=true
+  render(s)
+  let bytes
+  try{
+    if(Array.from(password).length<12 || password.length>4096)
+      throw new RangeError()
+    await s.client.sync()
+    guard()
+    output.textContent='Chiffrement de la copie…'
+    bytes=await writeTeamRich(s.client.rich,password,guard)
+    guard()
+    // Recheck authorization and the shared revision after key derivation.
+    await s.client.sync()
+    guard()
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+    link.download='copie-document.guuu'
+    expireDownload(link.href)
+    link.click()
+    output.textContent='Téléchargement de la copie chiffrée demandé.'
+  }catch(error){
+    if(active!==s) return
+    if(relayError(error)) return stop(s,relayError(error))
+    output.dataset.error='true'
+    output.textContent=Array.from(password).length<12 || password.length>4096
+      ? 'Utilisez un mot de passe de 12 à 4 096 caractères.'
+      : 'Export interrompu. Vérifiez la connexion et la version synchronisée avant de réessayer.'
+  }finally{
+    bytes?.fill(0)
+    if(active===s){
+      s.sending=false
+      reflect(s)
+      render(s)
+    }
+  }
+}
