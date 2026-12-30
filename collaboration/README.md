@@ -20,7 +20,7 @@ Le [script](check.sh) ignore les variables PG héritées. Il crée sous `/tmp` u
 
 Après installation des dépendances ci-dessus, exécuter `bash collaboration/check.sh --editor` dans un terminal local. Le script affiche l’adresse de la page et le dossier temporaire des kits. Utiliser uniquement des profils de test jetables.
 
-1. Dans un premier profil Chromium, ouvrir l’adresse indiquée et charger `alice-1.json`. Cliquer sur le bouton de connexion puis choisir **alice** dans la fenêtre du fournisseur fictif.
+1. Dans un premier profil Chromium, ouvrir l’adresse indiquée, sélectionner le document 1 et charger `alice-1.json`. Cliquer sur le bouton de connexion puis choisir **alice** dans la fenêtre du fournisseur fictif.
 2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Choisir ensemble l’un des formats ci-dessous et modifier le contenu depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
 3. Cliquer sur **Fermer la session** avant de changer de kit. Vérifier la confirmation de déconnexion distante. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
 
@@ -28,7 +28,9 @@ Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. 
 
 ### Choisir le format
 
-Chaque lancement manuel crée un seul document vierge dans l’espace `essai`. La première publication en fixe le format. Fermer et rouvrir une session conserve ce choix. Pour essayer un autre format, arrêter le banc avec Entrée puis relancer `bash collaboration/check.sh --editor` avec les nouveaux kits. L’arrêt supprime les données du banc précédent.
+Chaque lancement manuel prépare quatre documents vierges dans l’espace `essai`. La première publication de chaque document en fixe le format. Tous les membres partagent les rôles de cet espace. Pour changer de document, fermer la session, choisir son numéro, ouvrir le kit correspondant et se reconnecter. Par exemple, Alice utilise `alice-1.json` pour le premier document, puis `doc-2-alice-1.json`, `doc-3-alice-1.json` et `doc-4-alice-1.json`. Le dernier nombre désigne l’époque. Les noms des fichiers ne servent pas de preuve d’accès.
+
+Chaque appareil conserve son identité de signature des contributions. Chaque document possède des clés de chiffrement distinctes et une clé de connexion Ed25519 par appareil. Le serveur vérifie la preuve de connexion avec la clé publique enregistrée pour le document et lie la session à ce document. Il renvoie aussi le numéro enregistré en base. Les opérations hors ligne restent séparées par document et par époque dans le profil du navigateur. Attendre la confirmation locale avant de fermer la session. Une reconnexion au même document avec le kit approprié permet de reprendre la file tant que l’origine du pilote et l’époque sont inchangées.
 
 - **Texte** — écrire directement dans la note.
 - **Document riche** — cliquer sur **Créer un document riche sur cette note vierge**, ajouter un paragraphe puis le modifier à deux. Attendre la synchronisation et comparer les contenus.
@@ -45,9 +47,9 @@ Le [lecteur isolé](src/README.md) charge sa logique et ses styles dans une seul
 
 ### Retrait et rotation
 
-1. Garder le terminal du pilote ouvert. Dans un troisième profil, charger `admin-1.json`, choisir **admin** puis retirer **bob** et confirmer. Le retrait invalide les sessions de l’espace et bloque les connexions pendant la rotation. La note et les contributions historiques restent dans le journal.
+1. Garder le terminal du pilote ouvert. Dans un troisième profil, charger `admin-1.json`, choisir **admin** puis retirer **bob** et confirmer. Le retrait invalide les sessions des quatre documents et bloque les connexions pendant la rotation. Chacun conserve son journal.
 2. Sur le poste de confiance, ouvrir un autre terminal à la racine du dépôt avec `psql` disponible. Remplacer `DOSSIER_KITS` par le chemin exact affiché au démarrage et lancer `node collaboration/tests/rotate.mjs DOSSIER_KITS 1`. Le nombre désigne l’époque **avant** le retrait. Le [programme de rotation](tests/rotate.mjs) utilise le registre du cluster jetable. Ne jamais distribuer le répertoire complet.
-3. Remettre séparément à chaque membre actif son seul nouveau kit. Se reconnecter avec `alice-2.json` et `admin-2.json`. Vérifier les anciennes éditions puis une nouvelle modification. Aucun kit de deuxième époque ne doit exister pour Bob.
+3. Remettre séparément à chaque membre actif ses nouveaux kits. Pour le document 1, se reconnecter avec `alice-2.json` et `admin-2.json`. Pour le document 2, utiliser `doc-2-alice-2.json` et `doc-2-admin-2.json`. Vérifier les anciennes éditions puis une nouvelle modification. Aucun kit de deuxième époque ne doit exister pour Bob.
 
 Le dossier privé conserve la génération préparée dans `.rotation-2`. En cas d’interruption avant la validation SQL, relancer la même commande. Elle vérifie les fichiers déjà publiés sans les écraser. Si la validation est déjà faite, toute nouvelle rotation avec le même numéro est refusée. En cas de résultat incertain, contrôler le registre avant toute remise. Les répertoires de travail interrompus sont supprimés avec le cluster. Le pilote se limite à quatre appareils et trois retraits possibles.
 
