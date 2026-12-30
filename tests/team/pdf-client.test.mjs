@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {generateKeyPairSync} from 'node:crypto'
+import {teamClient} from './client.mjs'
+import {verifyMessage} from './signatures.mjs'
+
+const pdf={hash:'a'.repeat(64),pages:[[0,0,200,100]]}
+const note={hash:pdf.hash,page:1,x:12,y:31,text:'annotation privée'}
+const ink={hash:pdf.hash,page:1,type:'ink',points:Array.from({length:512},(_,i)=>[i%10,25])}
+
+async function fixture(){
+  const users=['admin','editor','commenter','reader'].map(role=>({device:role,role,
+    ...generateKeyPairSync('ed25519',{publicKeyEncoding:{type:'spki',format:'pem'},
+      privateKeyEncoding:{type:'pkcs8',format:'pem'}})}))
+  const messages=[],attempts=[]
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  function request(route,token,body){
+    if(route==='pull') return {messages:messages.slice(body.after)}
+    assert.ok(verifyMessage(body,users.find(u=>u.device===body.device).publicKey))
+    assert.equal(route,body.v===5?'initialize':'append')
+    attempts.push(body)
+    const prior=messages.find(m=>m.signature===body.signature)
+    if(prior) return {seq:prior.seq}
+    const frontier=body.v===5?0:parseInt(body.operation.slice(0,8),16)
+    if(frontier!==messages.length) throw Object.assign(Error('Conflit'),{status:409})
+    messages.push({...body,seq:messages.length+1})
+    throw Error('Réponse perdue')
+  }
+  function client(role='admin',options={}){
+    return teamClient({org:'atelier',space:'essai',doc:'note',...users.find(u=>u.role===role),
+      keys:[[1,key]],authors:users.map(u=>[u.device,u.publicKey]),request,...options})
+  }
+  return {messages,attempts,client}
+}
+
+test('PDF partagé · signatures, accusés perdus, CAS concurrent et relecture',async()=>{
+  const {messages,attempts,client}=await fixture()
+  const a=client(),b=client('editor'),c=client('commenter')
+  await assert.rejects(c.initializePdf(pdf),{status:403})
+  assert.equal(await a.initializePdf(pdf),1)
+  assert.deepEqual(attempts[0],attempts[1])
+  await assert.rejects(b.initializePdf(pdf),{status:409})
+  await b.sync()
+  await a.addPdfNote(note)
+  assert.equal(await b.addPdfNote(ink),3)
+  await a.sync()
+  await c.sync()
+  assert.deepEqual(c.pdf,{...pdf,notes:[note,ink],authors:['admin','editor']})
+  assert.deepEqual(a.pdf,b.pdf)
+  assert.deepEqual(b.pdf,c.pdf)
+  assert.deepEqual(messages.map(m=>m.v),[5,6,6])
+  assert.doesNotMatch(JSON.stringify(messages),/annotation privée|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/)
+  assert.equal(c.text,'')
+  assert.equal(c.rich,null)
+  c.pdf.notes.length=0
+  assert.equal(c.pdf.notes.length,2)
+  await assert.rejects(c.addPdfNote(note),{status:403})
+  await assert.rejects(a.saveSnapshot())
+  await assert.rejects(a.restoreSnapshot())
+  await assert.rejects(a.insert(0,'interdit'))
+  await assert.rejects(a.editRich({add:'table'}))
+  await assert.rejects(a.comment(0,1,'interdit'))
+  await assert.rejects(a.initializeRich())
+  c.close()
+  assert.throws(()=>c.pdf)
+})
+
+test('PDF partagé · bornes, conflit au plafond, signature invalide sans mutation',async()=>{
+  const {messages,client}=await fixture()
+  const a=client(),b=client('editor')
+  await assert.rejects(a.initializePdf({...pdf,pages:[]}))
+  await assert.rejects(a.initializePdf({...pdf,extra:'champ'}))
+  await a.initializePdf(pdf)
+  await a.addPdfNote(ink)
+  await b.sync()
+  await a.addPdfNote(ink)
+  await assert.rejects(b.addPdfNote(ink))
+  assert.equal(messages.length,3)
+  assert.deepEqual(a.pdf,b.pdf)
+  for(const patch of [{hash:'b'.repeat(64)},{x:999},{text:''},{device:'admin'}])
+    await assert.rejects(a.addPdfNote({...note,...patch}))
+  const r=client('reader')
+  messages[2].cipher='AAAA'
+  await assert.rejects(r.sync())
+  assert.equal(r.after,2)
+  assert.deepEqual(r.pdf.notes,[ink])
+})
