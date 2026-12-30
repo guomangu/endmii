@@ -17,6 +17,12 @@ Les opérations déjà confirmées dans la file chiffrée restent disponibles ap
 
 Le [pilote PostgreSQL](../../collaboration/README.md) exerce le client v1 par HTTP sur la boucle locale. Un lot de lecture marqué `more: true` impose de poursuivre au dernier numéro reçu, même avec moins de 128 entrées. Une page vide annonçant une suite est invalide. Les relais sans ce champ gardent la pagination historique.
 
+## Transfert avec le pilote Axum
+
+La [copie explicite entre deux origines](../../collaboration/README.md#copier-une-note-entre-les-espaces) prend en charge TXT, Markdown et les blocs riches compatibles. La création dans Équipe exige un journal vierge. Contrôler le numéro du document et la révision affichée avant de confirmer. Une copie de retour contient uniquement le contenu synchronisé. Le bouton de transfert chiffré est réservé aux éditeurs et administrateurs. Cette restriction ne protège pas contre une recopie manuelle par un lecteur.
+
+Les nouvelles copies riches vers Équipe incluent le nom et la révision déclarés dans le premier message chiffré v3. Mettre à jour tous les clients avant cet import. Les anciens clients ne décodent pas cette variante. Le client actuel continue à lire les journaux riches antérieurs. La vérification des anciens instantanés repart du journal complet lors du changement de version du cache local.
+
 ## Passer de Documents à Équipe
 
 Depuis la racine, utiliser Node 22, un navigateur Chromium et des données fictives. Installer les versions verrouillées. Le dossier généré `node_modules/` reste local. Yjs 13.6.33 est intégré en mémoire par le serveur de test avec esbuild. Aucun téléchargement de code n’est nécessaire pendant l’utilisation.
