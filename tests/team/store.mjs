@@ -12,6 +12,14 @@ function id(value){
   check(typeof value==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(value))
   return value
 }
+// Only protocol fields belong on the wire. Reject accidental cleartext even
+// when the signature on the remaining fields would otherwise be valid.
+const context=['org','space','doc','device','epoch','generation']
+function envelope(body,...extra){
+  check(body && typeof body==='object' && !Array.isArray(body))
+  const names=[...context,...extra]
+  check(Object.keys(body).length===names.length && names.every(name=>Object.hasOwn(body,name)))
+}
 function scope(body){
   check(body && typeof body==='object')
   return [id(body.org),id(body.space),id(body.doc)]
@@ -142,6 +150,7 @@ export function openStore(path){
   }
 
   function append(token,body){
+    envelope(body,'channel','operation','v','cipher','signature')
     return authorized(token,body,(keys,{role,blocked,publicKey})=>{
       const {device,generation,channel,operation,epoch,v,cipher}=body
       check(typeof operation==='string' && /^[a-f0-9]{64}$/.test(operation))
@@ -165,17 +174,19 @@ export function openStore(path){
   }
 
   function pull(token,body){
+    envelope(body,'channel','after')
     return authorized(token,body,keys=>{
       const {generation,channel,after}=body
       check(channels.includes(channel))
       integer(after,0)
-      const rows=db.prepare(`SELECT * FROM messages WHERE ${stream} AND seq>? ORDER BY seq LIMIT 128`)
+      const rows=db.prepare(`SELECT org,space,doc,device,epoch,generation,channel,operation,v,cipher,signature,seq FROM messages WHERE ${stream} AND seq>? ORDER BY seq LIMIT 128`)
         .all(...keys,generation,channel,after)
       return {messages:rows.map(row=>({...row}))}
     })
   }
 
   function revoke(token,body){
+    envelope(body,'target')
     return authorized(token,body,(keys,{role,epoch})=>{
       check(role==='admin',403)
       check(id(body.target)!==body.device,409)
@@ -189,6 +200,7 @@ export function openStore(path){
   }
 
   function rotate(token,body){
+    envelope(body)
     return authorized(token,body,(keys,{role,blocked,epoch})=>{
       check(role==='admin',403)
       check(blocked,409)
@@ -198,6 +210,7 @@ export function openStore(path){
     })
   }
   function invite(token,body){
+    envelope(body,'target','subject','role','publicKey','inviteId')
     return authorized(token,body,(keys,admin)=>{
       check(admin.role==='admin',403)
       check(!admin.blocked,409)
@@ -217,6 +230,7 @@ export function openStore(path){
   }
 
   function cancel(token,body){
+    envelope(body,'inviteId')
     return authorized(token,body,(keys,admin)=>{
       check(admin.role==='admin',403)
       const result=db.prepare(`UPDATE invitations SET active=0 WHERE ${where} AND digest=? AND active=1`)
@@ -227,6 +241,7 @@ export function openStore(path){
   }
 
   function accept(token,body){
+    envelope(body,'subject','inviteId','proof')
     const keys=scope(body)
     const {device,epoch,generation}=body
     id(device)

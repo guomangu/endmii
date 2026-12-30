@@ -8,6 +8,22 @@ const limit = 1024 * 1024
 const routes = new Set(['/append', '/pull', '/revoke', '/rotate', '/invite', '/cancel', '/accept'])
 const decode = bytes => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes))
 
+// Requests are flat. JSON.parse alone silently drops duplicate names, allowing
+// an extra plaintext value to accompany an otherwise valid signed envelope.
+function parseRequest(bytes) {
+  const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes)
+  const body = JSON.parse(text)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error('Invalid envelope')
+  let count = 0, quoted = false
+  for (let i=0; i<text.length; i++) {
+    if (quoted && text[i]==='\\') i++
+    else if (text[i]==='"') quoted = !quoted
+    else if (!quoted && text[i]===':') count++
+  }
+  if (count !== Object.keys(body).length) throw Error('Ambiguous envelope')
+  return body
+}
+
 function send(res, status, result = {error:status}) {
   res.writeHead(status, {
     'Content-Type':'application/json',
@@ -39,8 +55,7 @@ async function handle(req, res, store, host) {
       if (size > limit) return send(res,413)
       chunks.push(chunk)
     }
-    body = decode(Buffer.concat(chunks))
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res,400)
+    body = parseRequest(Buffer.concat(chunks))
   } catch {
     return send(res,400)
   }
@@ -61,8 +76,9 @@ export async function startRelay(path,seeds=[],restored=false) {
   server.maxConnections = 32
   server.setTimeout(10000)
   try {
-    for (const row of seeds) store.seed(row)
+    // Never replay provisioned identities on a quarantined snapshot.
     if (restored) store.reconcileRestore()
+    else for (const row of seeds) store.seed(row)
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     host = '127.0.0.1:' + server.address().port
