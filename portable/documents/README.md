@@ -12,7 +12,7 @@ Depuis la racine, lancer `node --test tests/cloud-{documents,text}.mjs` puis [le
 
 ## Copie depuis le Drive fictif
 
-Le [laboratoire](../../tests/browser/README.md#drive-fictif) ouvre deux Drives fictifs v1 et v2. Dans **Fichiers**, choisir **Éditer une copie** sur **Essai.md** ou **Note.txt**. [drive-panel.js](drive-panel.js) demande un mot de passe de test distinct de 12 caractères minimum. Ne saisir aucun secret réel. Seul un propriétaire de test déverrouillé peut ouvrir une copie TXT ou MD UTF-8 de 2 Mio maximum.
+Le [laboratoire](../../tests/browser/README.md#drive-fictif) ouvre deux Drives fictifs v1 et v2. Lancer `node tests/browser/drive-lab.mjs` et ouvrir l’adresse locale affichée, terminée par `/drive-lab.html`. Cette page charge la simulation qui appelle `installDriveLab()` dans [app.js](../app.js). Le client vérifie l’origine, le chemin et la présence du script de laboratoire avant de charger les modules documentaires. Un paramètre d’URL ne suffit pas. Les modules optionnels et la simulation restent absents du ZIP RC58. Dans **Fichiers**, choisir **Éditer une copie** sur **Essai.md** ou **Note.txt**. [drive-panel.js](drive-panel.js) demande un mot de passe de test distinct de 12 caractères minimum. Ne saisir aucun secret réel. Seul un propriétaire de test déverrouillé peut ouvrir une copie TXT ou MD UTF-8 de 2 Mio maximum.
 
 [drive-copy.js](drive-copy.js) importe une version indépendante. Modifier le texte, enregistrer une version puis restaurer une version précédente. **Exporter une copie dans le Drive** crée un fichier distinct dans le dossier source du Drive simulé. L’original reste intact. Aucun envoi externe.
 
