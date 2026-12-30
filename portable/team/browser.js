@@ -65,7 +65,7 @@ async function parse(file) {
   const fields=(axum?'activeDevices,':'')+(threads?'authors,commentKeys,':'authors,')
   check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
-  check(org==='atelier' && validSpace(space,selective) && hex(doc) && devices.includes(device))
+  check(org==='atelier' && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
   if (axum) {
     const members=data.activeDevices
     check(!selective && presence && Array.isArray(members) && members.includes(device) && members.includes('admin'))
@@ -1004,7 +1004,7 @@ kit.onchange = async () => {
     }
     const {org,space,doc,device,epoch,role,token}=data
     s.directory=data.directory
-    s.devices=data.authors.map(([id])=>id)
+    s.devices=data.activeDevices ?? data.authors.map(([id])=>id)
     s.device=device
     s.role=role
     s.reader=role==='reader' || role==='commenter'
@@ -1062,7 +1062,8 @@ kit.onchange = async () => {
     if (active!==s) return
     if (s.restoreFailed) s.attempted=s.client.after
     s.selective=axum || !!data.selective
-    el('admin').hidden=role!=='admin' || (!s.selective && epoch!==1)
+    // The Axum rotation utility serves only the interactive workspace.
+    el('admin').hidden=role!=='admin' || (axum && space!=='essai') || (!s.selective && epoch!==1)
     el('legacy-revoke').hidden=el('revoke-guest').hidden=s.selective
     el('invites').hidden=true
     if (!el('admin').hidden) {
@@ -1227,7 +1228,7 @@ function richText(s){
 }
 function richControls(s){
   el('rich-init').hidden=!!s.fields || !!s.transfer || !blank(s)
-  el('rich-init').disabled=!s.online || s.running || s.sending
+  el('rich-init').disabled=!s.online || !!s.sending
   if(!s.fields) return
   const count=richLength(s), blocks=el('rich-blocks').childElementCount
   el('rich-export-panel').hidden=s.reader || s.blocked || s.rotating
@@ -1235,7 +1236,7 @@ function richControls(s){
   el('rich-export').disabled=s.running || s.sending || s.saving || !eligible(s)
   el('rich-tools').hidden=s.reader
   for(const button of el('rich-tools').children)
-    button.disabled=!!(s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.running || blocks>=128)
+    button.disabled=!!(s.sending || s.blocked || s.rotating || s.dirty || s.composing || blocks>=128)
   for(const {input} of s.fields) input.readOnly=!!(s.sending || s.reader || s.blocked || s.rotating)
   el('rich-limit').textContent=blocks+' / 128 blocs · '+count+' / 64 000 caractères'+
     (count>64000 ? ' · Réduisez votre texte pour reprendre les envois.' : count>=63000 ? ' · Limite proche.' : '')
@@ -1320,12 +1321,17 @@ async function stageRich(s){
 }
 async function richAction(type){
   const s=active
-  if(!s || s.reader || s.running || s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.transfer) return
+  if(!s || s.reader || s.sending || s.blocked || s.rotating || s.dirty || s.composing || s.transfer) return
   if(type ? !s.fields : !blank(s) || !s.online) return
   s.sending=true
   s.initializing=!type
   render(s)
   try{
+    // Reserve the click across a poll instead of disabling between pointerdown
+    // and click. A concurrent initialization must not change the action.
+    if(s.running) await s.running
+    if(active!==s || expired(s) || s.blocked || s.rotating) return
+    if(type ? !s.fields : !blank(s) || !s.online) return
     if(type) await s.client.editRich({add:type})
     else await s.client.initializeRich()
     if(active!==s) return
@@ -1531,7 +1537,7 @@ window.addEventListener('message',event=>{
 
 function projectControls(s){
   const create=el('project-create')
-  create.hidden=axum || !!s.pdfFrame || !!s.transfer || !blank(s)
+  create.hidden=!!s.pdfFrame || !!s.transfer || !blank(s)
   el('project-init').disabled=!s.online || !!s.sending
   const project=s.client.project
   if(!project || s.privatePreview) return
@@ -1544,7 +1550,7 @@ function projectControls(s){
     el('project-panel').hidden=false
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
-      device:s.device,devices:s.devices,role:s.role,
+      device:s.device,devices:s.devices,role:s.role,restrictAssignees:axum,
       links:localTeam ? {
         ready:()=>!!preparedLink,
         discard:()=>{preparedLink=null},

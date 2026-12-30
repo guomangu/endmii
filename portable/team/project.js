@@ -23,7 +23,7 @@ function description(task){
     'Priorité '+priorities[task.priority].toLowerCase(),'Ordre '+task.order].join(' · ')
 }
 
-export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
+export function projectPanel(root,{device,devices,role,restrictAssignees=false,links,saveBoard,moveTask,taskComments,commentTask,archiveProject,save,description:readDescription,saveDescription,saveCalendar}){
   let project,editable=false,editing,busy=false,conflict=false,closed=false,revision
   let available=false,canComment=false
   const meter=node('p','progress')
@@ -51,7 +51,7 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
   }
   const inputs={
     title:field('title','Titre'),
-    assignee:field('assignee','Appareil responsable'),
+    assignee:field('assignee','Appareil responsable',restrictAssignees?{}:null),
     priority:field('priority','Priorité',priorities),
     status:field('status','État',statuses),
     due:field('due','Échéance'),
@@ -63,7 +63,7 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
   depends.size=4
   inputs.title.required=true
   inputs.title.maxLength=512
-  inputs.assignee.maxLength=128
+  if(!restrictAssignees) inputs.assignee.maxLength=128
   inputs.due.type='date'
   inputs.due.max='9999-12-31'
   inputs.order.type='number'
@@ -326,6 +326,19 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
     difference.textContent=''
     message.textContent=''
   }
+  function populate(source){
+    if(restrictAssignees){
+      const {assignee}=source
+      inputs.assignee.replaceChildren(new Option('Non attribuée',''),
+        ...devices.map(id=>new Option(id,id)))
+      // A removed member remains visible on their existing tasks. Do not
+      // silently reassign those tasks when an unrelated field is edited.
+      if(assignee && !devices.includes(assignee))
+        inputs.assignee.add(new Option(assignee+' · historique',assignee))
+    }
+    for(const [key,el] of Object.entries(inputs)) el.value=source[key]
+    relations(source)
+  }
   function open(task,replace=false){
     if(closed || busy || !project || (!task && !editable)) return
     if(!replace && dirty()){
@@ -340,8 +353,7 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
     }
     linkResult.textContent=''
     const source=task ?? {title:'',assignee:device,priority:'normal',status:'todo',due:'',order:project.tasks.length}
-    for(const [key,el] of Object.entries(inputs)) el.value=source[key]
-    relations(source)
+    populate(source)
     editing={id:task?.id,revision:task?.revision,commentCount:task?.comments.length,original:JSON.stringify(values())}
     heading.textContent=task?'Détails de la tâche':'Nouvelle tâche'
     conflict=false
@@ -393,6 +405,11 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
     if(closed || busy || !editing || !editable || (!asCopy && !remote.hidden)) return
     if(!form.reportValidity()) return
     const input={...values(),order:inputs.order.valueAsNumber}
+    if(restrictAssignees && input.assignee && !devices.includes(input.assignee) &&
+      (asCopy || input.assignee!==latest()?.assignee)){
+      message.textContent='Pour cette tâche, choisissez un appareil actif ou retirez l’attribution.'
+      return
+    }
     if(!input.title.trim()){
       message.textContent='Saisissez un titre.'
       return
@@ -420,8 +437,7 @@ export function projectPanel(root,{device,devices,role,links,saveBoard,moveTask,
         // A copy only duplicates task fields. Keep the draft on its original ID.
         const task=latest()
         if(task){
-          for(const [key,el] of Object.entries(inputs)) el.value=task[key]
-          relations(task)
+          populate(task)
           editing={id:task.id,revision:task.revision,commentCount:task.comments.length,original:JSON.stringify(values())}
           conflict=false
         }
