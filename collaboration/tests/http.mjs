@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import {createHash,generateKeyPairSync,randomBytes} from 'node:crypto'
 import {once} from 'node:events'
+import {setTimeout as wait} from 'node:timers/promises'
 import {realpathSync,statSync} from 'node:fs'
 import {request as http} from 'node:http'
 import {createInterface} from 'node:readline'
@@ -44,11 +45,12 @@ sql(`INSERT INTO organizations VALUES ('httpteam'),('httpother');
   INSERT INTO spaces(org,space) VALUES ('httpteam','shared'),('httpother','shared');
   INSERT INTO documents(org,space,doc) VALUES ('httpteam','shared','note'),('httpother','shared','note');`)
 const a=member('alpha','editor'), b=member('beta','commenter')
-const authors=[a,b].map(({device,publicKey})=>[device,publicKey])
+const watcher=member('watch','reader')
+const authors=[a,b,watcher].map(({device,publicKey})=>[device,publicKey])
 const ring=async()=>new Map([[1,await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])]])
 const keys=await ring(), commentKeys=await ring()
 const text='Essai privé 86728', remark='Commentaire privé 97597'
-const privateValues=[a.token,b.token,text,remark,'PRIVATE KEY']
+const privateValues=[a.token,b.token,watcher.token,text,remark,'PRIVATE KEY']
 function confidential(value) {
   for(const sample of privateValues) assert.ok(!value.includes(sample),'Fuite dans une trame ou dans les traces')
 }
@@ -294,7 +296,88 @@ async function structuredFixture(){
   return {publish,replay}
 }
 const structured=await structuredFixture()
-const client=user=>teamClient({...user,keys,commentKeys,authors,request})
+const presenceKeys=await ring()
+const client=(user,transport=request)=>teamClient({...user,keys,commentKeys,presenceKeys,authors,request:transport})
+let beforeRestart
+function durableState(){
+  // Compare row identities across every public application table. Locks
+  // alone do not change xmin. No row contents are returned or printed.
+  const tables=sql("SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname='public' ORDER BY 1").split('\n')
+  return digest(tables.join(',')+sql(tables.map((table,i)=>
+    `SELECT ${i} AS n,ctid::text AS row_id,xmin::text AS version FROM public.${table}`
+  ).join(' UNION ALL ')+' ORDER BY 1,2,3'))
+}
+async function livePresence(){
+  const otherToken=random()
+  privateValues.push(otherToken)
+  sql(`INSERT INTO sessions(digest,org,space,doc,device,subject,expires_at)
+    VALUES (decode('${digest(otherToken)}','hex'),'httpother','shared','note','beta','u_beta',clock_timestamp()+interval '5 minutes')`)
+  const before=durableState()
+  let packet,received
+  const editor=client(a,async(route,token,body)=>{
+    const result=await request(route,token,body)
+    if(route==='presence')received=result.messages
+    return result
+  })
+  const reader=client(watcher,async(route,token,body)=>{
+    if(route==='presence')packet=body
+    return request(route,token,body)
+  })
+  const other=client({...b,token:otherToken,org:'httpother'})
+  const concurrent=client(b,async(route,token,body)=>{
+    assert.equal(route,'presence')
+    const both=await Promise.all([post(route,token,body),post(route,token,body)])
+    assert.deepEqual(both.map(r=>r.status).sort(),[200,400])
+    for(const r of both)confidential(r.data)
+    return JSON.parse(both.find(r=>r.status===200).data)
+  })
+  try{
+    await Promise.all([editor.sync(),reader.sync()])
+    await reader.presence(1,6)
+    const first=packet
+    assert.deepEqual(await editor.presence(2,2),[{device:watcher.device,start:1,end:6,expires:Number(first.operation)+6000}])
+    assert.deepEqual(await other.presence(),[])
+    await refused('presence',watcher.token,{...first,org:'httpother'},[401])
+    await refused('presence',watcher.token,{...first,epoch:2},[409])
+    await refused('presence',watcher.token,{...first,generation:2},[409])
+    await reader.leave()
+    assert.equal(packet.cipher,'leave')
+    await refused('presence',watcher.token,first,[400])
+    await refused('presence',watcher.token,packet,[400])
+    assert.deepEqual(await editor.presence(),[])
+    for(const delta of [-7000,60000]){
+      const stale={...first,operation:String(Date.now()+delta)}
+      stale.signature=await signMessage(stale,watcher.privateKey)
+      await refused('presence',watcher.token,stale,[400])
+    }
+    const altered={...first,operation:String(Date.now()),cipher:'leave'}
+    await refused('presence',watcher.token,altered,[403])
+    await concurrent.presence()
+    assert.deepEqual((await editor.presence()).map(p=>p.device),[b.device])
+    await reader.presence(3,3)
+    await wait(Math.max(0,Number(packet.operation)+6010-Date.now()))
+    assert.deepEqual(await editor.presence(),[])
+    assert.equal(received.length,0)
+    await refused('presence',watcher.token,packet,[400])
+    await reader.presence(4,4)
+    beforeRestart=packet
+    assert.equal((await editor.presence())[0].start,4)
+    assert.equal(durableState(),before)
+  }finally{for(const c of [editor,reader,other,concurrent])c.close()}
+}
+async function afterRestart(){
+  const editor=client(a),reader=client(watcher)
+  try{
+    assert.deepEqual(await editor.presence(),[])
+    assert(Date.now()<Number(beforeRestart.operation)+6000,'La reprise doit précéder l’expiration')
+    await refused('presence',watcher.token,beforeRestart,[400])
+    await reader.presence()
+    assert.equal((await editor.presence())[0].device,watcher.device)
+    sql("UPDATE members SET revoked=true WHERE org='httpteam' AND device='watch'")
+    assert.deepEqual(await editor.presence(),[])
+    await assert.rejects(reader.presence(),{status:403})
+  }finally{editor.close();reader.close()}
+}
 const pull={...scope,device:a.device,generation:1,epoch:1,channel:'text',after:0}
 await withServer(async()=>{
   const alice=client(a),bob=client(b)
@@ -332,9 +415,11 @@ await withServer(async()=>{
     await refused('pull',a.token,pull,[400,403],{origin:'https://foreign.invalid'})
   }finally{alice.close();bob.close()}
   await structured.publish()
+  await livePresence()
 })
 await restartCluster()
 await withServer(async()=>{
+  await afterRestart()
   const fresh=client(a)
   try{
     cursors.length=0
@@ -356,4 +441,4 @@ await withServer(async()=>{
   }finally{fresh.close()}
   await structured.replay()
 })
-console.log('HTTP Axum · journaux v1 à v11, instantanés TXT et riches après redémarrage, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
+console.log('HTTP Axum · présence éphémère, journaux v1 à v11, instantanés TXT et riches après redémarrage, client portable, commentaires, signatures, isolation, retrait et expiration vérifiés')
