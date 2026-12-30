@@ -152,3 +152,5 @@ Avec Playwright installé dans tests/browser, ajouter `--browser` à la place de
 La [copie personnelle vers équipe](browser/README.md#transfert-personnel) est couverte par [les tests de format](cloud-transfer.mjs) et par Playwright.
 
 La [navigation locale entre Documents et Équipe](../portable/team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.
+
+Le [transfert Drive vers Notes](../portable/documents/README.md#transférer-une-version-du-drive-vers-les-notes) est vérifié par `node tests/browser/drive-transfer.mjs` après installation des dépendances des pilotes.

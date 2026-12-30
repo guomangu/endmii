@@ -25,6 +25,7 @@ npm run build --prefix tests/studio
 | [Parcours combiné persistant](../portable/team/README.md) | Relancer avec `--resume PERSONNEL --team EQUIPE` | Vérifier les deux notes puis le profil personnel seul en cas de panne |
 | [Rattachement sans écrasement](../portable/team/README.md#rattacher-une-équipe-existante) | Files synchronisées et serveurs arrêtés, lancer `node tests/browser/sync-lab.mjs --attach PERSONAL TEAMDIR DOC:EMPREINTE` avec les valeurs publiques du kit administrateur | Reprendre avec `--resume PERSONAL --team TEAMDIR` puis vérifier les deux espaces sur le port personnel |
 | [Notes persistantes](../portable/documents/README.md#reprendre-le-serveur-après-arrêt) | `node tests/browser/sync-lab.mjs --init "$HOME/guuu-essai-notes" 18765` | Après arrêt, reprendre avec `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"`. |
+| [Du Drive aux notes](../portable/documents/README.md#transférer-une-version-du-drive-vers-les-notes) | Lancer Drive fictif et Notes dans deux terminaux | Prévisualiser le transfert dans Notes, le confirmer puis ouvrir la note sur un deuxième profil |
 | [Drive fictif v1 et v2](../portable/documents/README.md#copie-depuis-le-drive-fictif) | `node tests/browser/drive-lab.mjs` | Ouvrir l’URL affichée qui se termine par `/drive-lab.html`. Dans Fichiers, choisir **Éditer une copie** sur **Essai.md**. |
 | [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
 | [Documents riches et PDF](studio/README.md) | `python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio` | Ouvrir [Studio](http://127.0.0.1:8766/), ajouter un tableau, l’annoter et exporter le JSON. |
@@ -82,6 +83,8 @@ node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
+node --test tests/cloud-drive-transfer.mjs tests/cloud-import-once.mjs
+node tests/browser/drive-transfer.mjs
 node tests/browser/team-portable.mjs
 node --test tests/browser/team-persistent.test.mjs
 node tests/browser/team-persistent.mjs

@@ -600,3 +600,5 @@ La [sauvegarde indépendante](documents/README.md#sauvegarder-les-notes-synchron
 Le [transfert chiffré vers une équipe](documents/README.md#copier-une-note-vers-une-équipe) est réservé aux pilotes locaux.
 
 La [navigation locale entre Documents et Équipe](team/README.md) exige l’option `--team` et verrouille chaque session avant de changer d’espace.
+
+Le [transfert chiffré du Drive vers Notes](documents/README.md#transférer-une-version-du-drive-vers-les-notes) permet de copier une révision confirmée dans le laboratoire de synchronisation.
