@@ -34,6 +34,14 @@ Un éditeur ou un administrateur envoie à `POST /snapshot` un instantané chiff
 
 `POST /latest` renvoie le dernier instantané de la génération et de l’époque courantes ou `{"snapshot":null}` si aucun ne convient, notamment après révocation de son auteur. Un profil vierge du [client portable](../../portable/team/client.mjs) vérifie la signature, déchiffre puis reconstruit indépendamment le préfixe du journal pour comparer l’état Yjs complet avant adoption. Il reprend ensuite la lecture après la frontière. La [migration 005](../migrations/005.sql) conserve un instantané par génération et canal. Remplacer cet instantané ne supprime aucune opération.
 
+### Stockage objet local
+
+Sans configuration S3, le relais conserve les instantanés dans PostgreSQL. La [migration 006](../migrations/006.sql) laisse les anciens contenus en place. Le banc fournit ensemble `GUUU_S3_ENDPOINT`, `GUUU_S3_ACCESS` et `GUUU_S3_SECRET` au relais pour simuler S3 sur `127.0.0.1`. Une configuration partielle est refusée. Réserver ces variables au test et ne jamais enregistrer les URL présignées.
+
+Le relais vérifie les droits, la signature et la frontière avant le transfert. Hors verrou SQL, [objects.rs](objects.rs) signe les requêtes en SigV4 et impose [l’écriture conditionnelle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) avec `If-None-Match: *`. Après succès, conflit 409, précondition 412 ou perte d’accusé, il relit l’objet et exige des octets identiques. Après 409 ou perte d’accusé, seul un GET 404 autorise un second [PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) conditionnel.
+
+Une nouvelle transaction revérifie les droits, l’époque et la frontière avant de publier la référence dans PostgreSQL. Un échec ou un remplacement peut laisser un objet sans référence. Le banc conserve ces objets sans purge. À la lecture, le relais vérifie l’empreinte SHA-256, les droits, la référence et la signature. Un objet inaccessible ou corrompu produit HTTP 503 sans bascule silencieuse vers un ancien instantané. Pour reprendre, ouvrir un client vierge et relire le journal avec `sync()` depuis la séquence zéro sans appeler `restoreSnapshot()`.
+
 ## Présence éphémère
 
 Sur activation explicite, le [client](../../portable/team/client.mjs) échange les positions relatives Yjs du curseur ou de la sélection par `POST /presence`. Il chiffre ces positions avec une clé AES-GCM distincte pour la présence de l’époque courante. Le paquet signé Ed25519 utilise le canal `presence` en v1 et un champ `cipher` limité à 512 caractères Base64. Le départ est signalé par la valeur signée `leave`.
