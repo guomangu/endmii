@@ -42,7 +42,7 @@ test('Report, exclusion, retrait et déplacement sur une occurrence voisine',()=
   const agenda=calendar([series,tomorrow],2)
   assert.deepEqual(r.refresh(agenda,start),[])
   const alerts=r.refresh(agenda,utc(tomorrow.start))
-  assert.deepEqual(alerts.map(x=>x.title),['Report'])
+  assert.deepEqual(alerts.map(x=>x.title).sort(),['Atelier','Report'])
   assert.notEqual(alerts[0].key,alert.key)
   assert.deepEqual(r.refresh(calendar([{...series,participants:[]}],3),utc(tomorrow.start)),[])
   assert.deepEqual(r.refresh(calendar([{...series,exdates:[tomorrow.start]}],4),utc(tomorrow.start)),[])
@@ -67,4 +67,20 @@ test('Paris : journée entière à 09 h, heure locale flottante manquante et dou
     r.dismiss(alerts[0].key)
     assert.deepEqual(r.refresh(agenda,due+3600000),[])
   }
+})
+
+test('Deux occurrences simultanées de même titre restent acquittables séparément',()=>{
+  const reminders=createReminders('alice')
+  reminders.enable(start)
+  const series={...base,rule:{freq:'DAILY',count:2,interval:1}}
+  const moved={...base,recurrenceId:base.start,start:'2026-03-29T10:00:00',end:'2026-03-29T11:00:00'}
+  const due=utc(moved.start)
+  const alerts=reminders.refresh(calendar([series,moved]),due)
+  assert.equal(alerts.length,2)
+  assert.notEqual(alerts[0].key,alerts[1].key)
+  reminders.dismiss(alerts[0].key)
+  const reordered=calendar([moved,series],2)
+  assert.deepEqual(reminders.refresh(reordered,due+1),[alerts[1]])
+  reminders.dismiss(alerts[1].key)
+  assert.deepEqual(reminders.refresh(reordered,due+2),[])
 })

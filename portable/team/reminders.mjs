@@ -20,10 +20,10 @@ function schedule(events,device,date){
     if(!event.participants?.includes(device)) continue
     const {uid,recurrenceId,title,start,zone,allDay}=event
     const at=instant(event)
-    // Keep acknowledgements across renames. When an exception is moved
-    // onto the next occurrence of its series, prefer the explicit override.
-    const key=JSON.stringify([uid,at])
-    if(recurrenceId || !result.has(key)) result.set(key,{at,key,title,start,zone,allDay})
+    // The original slot distinguishes coincident occurrences. The effective
+    // instant re-arms a moved alarm, while a title change keeps its dismissal.
+    const key=JSON.stringify([uid,recurrenceId??start,at])
+    result.set(key,{at,key,title,start,zone,allDay})
   }
   return [...result.values()].sort((a,b)=>a.at-b.at || a.key.localeCompare(b.key))
 }
