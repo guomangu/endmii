@@ -12,7 +12,7 @@ const source=createServer(async(req,res)=>{
   if(req.headers.host!==host || req.method!=='GET') return res.writeHead(403).end()
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src https://"+bucket)
   if(req.url==='/') return res.writeHead(200,{'Content-Type':'text/html'}).end('<title>Test documentaire</title>')
-  if(!/^\/(?:documents\/[a-z-]+|s3|crypto|argon2|native-journal)\.js$/.test(req.url))
+  if(!/^\/(?:documents\/[a-z0-9-]+|s3|crypto|argon2|native-journal)\.js$/.test(req.url))
     return res.writeHead(404).end()
   try {
     const bytes=await readFile(new URL('../../portable'+req.url,import.meta.url))
