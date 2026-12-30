@@ -1,3 +1,4 @@
+import {interruptedRebuild} from './interrupted-rebuild.mjs'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
@@ -163,7 +164,7 @@ try{
   assert.deepEqual(result.calendar.events.map(e=>[e.title,e.participants]),[[event,['alice']]])
   assert.deepEqual(result.details,[{id,description,comments:[{author:'admin',text:note},{author:'alice',text:reply}],link:null}])
   const fresh=join(root,'fresh'),destination=join(root,'rebuilt')
-  run('rebuild',credentials,archive,'latest',fresh,destination,String(await testPort()))
+  await interruptedRebuild('directory',[credentials,archive,'latest',fresh,destination,String(await testPort())],{password,traffic,run})
   const added='Suite privée 9496'
   secrets.push(added)
   server=await startBrowserServer(undefined,{directory:destination,create:false})
