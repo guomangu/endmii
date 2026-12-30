@@ -314,7 +314,7 @@ Hors ligne, conserver Chromium dans le cache Playwright du même utilisateur et 
 ```sh
 node --test tests/native-boundaries.mjs
 node --test --test-name-pattern='SEC-01' tests/native-boundaries.mjs
-node tests/browser/capture-test.mjs --stress
+CI=true GITHUB_ACTIONS=true TMPDIR=/tmp node tests/browser/capture-test.mjs --stress
 ```
 
-Le [test sous charge](capture-test.mjs) complète SEC-01. Modifier les valeurs privées doit laisser tous les pixels identiques. Changer la couleur du bloc public doit modifier uniquement ce bloc. Le test contrôle les sept masques, le fond et la zone où le texte privé déborderait. Il refuse un masque neutralisé. En cas d’écart, le diagnostic désigne la région concernée sans révéler de contenu privé. Aucune image du test n’est écrite sur disque.
+Le [test sous charge](capture-test.mjs) complète SEC-01. Chromium affiche en mode standard une grille fixe de 480 × 320 pixels sur un fond explicitement blanc. Modifier les valeurs privées doit laisser tous les pixels identiques. Changer la couleur du bloc public doit modifier uniquement ce bloc. Le test contrôle les sept masques, le fond et la zone où le texte privé déborderait. Il refuse un masque neutralisé. Pour chaque région en échec, le diagnostic anonyme indique le nombre de pixels divergents, les coordonnées du premier écart et les bornes minimale et maximale sur chaque axe. Il ne révèle ni les couleurs observées ni le contenu des champs. Aucune image du test n’est écrite sur disque.
