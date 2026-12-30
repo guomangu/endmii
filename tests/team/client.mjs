@@ -13,7 +13,7 @@ function context({org,space,doc,device,epoch,generation,channel,operation,v}) {
 
 // Un journal par appareil et document. Par défaut sa durée de vie est celle
 // de la session. Un Map réutilisé permet de rejouer les enveloppes au sync.
-export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map()}) {
+export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys,privateKey,authors,request,outbox=new Map(),canReceive=()=>true}) {
   const channel = 'text'
   const trusted = new Map(authors)
   const ring = new Map(keys)
@@ -90,7 +90,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         active()
         check(await verifyMessage(message,trusted.get(device)))
         active()
-        outbox.set(message.operation,Object.freeze(message))
+        Object.freeze(message)
+        if (outbox.browser===true) {
+          await outbox.set(message.operation,message,trial.getText(channel).toString())
+          active()
+        } else outbox.set(message.operation,message)
         Y.applyUpdate(state,update)
       } catch (error) {
         trial?.destroy()
@@ -102,16 +106,29 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function sync() {
     return serialize(async () => {
+      if (outbox.browser===true && outbox.size) {
+        // Revalidate current access before sending any queued ciphertext. This
+        // request only gates replay. The normal pull consumes verified messages.
+        const {messages}=await request('pull',token,{...scope,device,epoch,after})
+        active()
+        check(Array.isArray(messages) && messages.length<=128)
+        if (!canReceive()) return
+      }
       for (const [id,queued] of outbox) {
         const message = {...queued}
         check(id === message.operation && message.device === device)
         const update = await decrypt(message)
+        active()
+        if (outbox.browser===true && !canReceive()) return
         receive(update)
         if (message.epoch !== epoch) throw new Error('Opération en attente d’une ancienne époque')
         const result = await request('append',token,{...message})
         active()
         check(positive(result.seq))
-        outbox.delete(id)
+        if (outbox.browser===true) {
+          await outbox.delete(id)
+          active()
+        } else outbox.delete(id)
       }
       for (;;) {
         const {messages} = await request('pull',token,{...scope,device,epoch,after})
@@ -122,6 +139,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const id = JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq === after+1 && !seen.has(id))
           const update = await decrypt(message)
+          active()
+          if (!canReceive()) return
           receive(update)
           seen.add(id)
           after++
