@@ -30,7 +30,15 @@ export async function checkNativeMask(){
       document.querySelector('#signed').value='?X-Amz-Signature=synthetic'
       document.querySelector('#canary').value='GUUU_PRIVATE_CANARY_fixture'
       const raf=window.requestAnimationFrame.bind(window)
-      window.requestAnimationFrame=callback=>raf(time=>{window.frameCount++;callback(time)})
+      const target=document.querySelector('#existing')
+      target.tabIndex=-1
+      target.style.outline='none'
+      target.focus()
+      window.framesSeen=[]
+      window.requestAnimationFrame=callback=>raf(time=>{
+        window.framesSeen.push([getComputedStyle(document.documentElement).opacity,document.activeElement===target])
+        callback(time)
+      })
     },[...revealed,'secret'])
     const screenshot=page.screenshot.bind(page),addStyle=page.addStyleTag.bind(page)
     let disposed=0,shots=0,expected
@@ -43,7 +51,9 @@ export async function checkNativeMask(){
     page.screenshot=async options=>{
       shots++
       assert.equal(options.path,undefined)
-      assert.equal(await page.evaluate(()=>window.frameCount),2)
+      assert.deepEqual(await page.evaluate(()=>window.framesSeen),[
+        ['0',true],['0',true],['1',true],['1',true]
+      ])
       assert.equal(options.mask.length,1)
       const marked=await options.mask[0].evaluateAll(nodes=>nodes.map(node=>node.id))
       assert.deepEqual(marked,expected)
@@ -62,7 +72,7 @@ export async function checkNativeMask(){
       expected=filled?[...always,...revealed]:always
       await page.evaluate(({filled,revealed})=>{
         if(!filled)for(const id of revealed)document.getElementById(id).value=''
-        window.frameCount=0
+        window.framesSeen=[]
       },{filled,revealed})
       const png=await captureScreen(page,{mask:[page.locator('#existing')],animations:'disabled',
         ...(filled?{}:{maskColor:'#2871a5'})})
@@ -101,7 +111,14 @@ export async function checkNativeMask(){
         el.getAttributeNames().every(key=>!key.startsWith('data-guuu-mask-')))))
       assert.equal(disposed,shots)
     }
+    // An inline override must block the image request even when all field masks work.
+    await page.evaluate(()=>document.documentElement.style.setProperty('opacity','1','important'))
+    await assert.rejects(captureScreen(page),/Masquage incomplet/)
     assert.equal(shots,2)
+    assert.equal(disposed,3)
+    assert.equal(await page.locator('style').count(),1)
+    assert.equal(await page.locator('html > div').count(),0)
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'existing')
     assert.deepEqual(requests,[])
   }finally{await browser.close()}
 }
