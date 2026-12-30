@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Studio · GUUU</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="studio.bundle.js"></script>
+<header>
+  <strong>GUUU <span>Studio</span></strong>
+  <nav aria-label="Espace de travail">
+    <button id="rich-tab" aria-pressed="true" aria-controls="rich">Document</button>
+    <button id="pdf-tab" aria-pressed="false" aria-controls="pdf-frame">PDF</button>
+  </nav>
+  <small>Essai local</small>
+</header>
+<main id="rich">
+  <div class="bar">
+    <label>Ouvrir un JSON <input type="file" id="import" accept=".json"></label>
+    <button id="json">Exporter JSON</button>
+    <button id="html" class="primary">Exporter HTML</button>
+  </div>
+  <p id="status" role="status">Document en mémoire. Exportez le JSON pour conserver vos commentaires. Le HTML les exclut.</p>
+  <div class="grid">
+    <section class="paper">
+      <input id="title" aria-label="Titre du document" maxlength="512" value="Document" autocomplete="off">
+      <div id="blocks"></div>
+      <div class="composer">
+        <label for="type">Type de bloc</label>
+        <select id="type">
+          <option value="paragraph">Paragraphe</option>
+          <option value="heading">Titre</option>
+          <option value="list">Liste</option>
+          <option value="table">Tableau</option>
+        </select>
+        <textarea id="text" rows="4" aria-label="Contenu du bloc" aria-describedby="tip" placeholder="Écrivez votre texte…" autocomplete="off" spellcheck="false"></textarea>
+        <small id="tip">Une ligne par élément ou rangée. Séparez les cellules avec |.</small>
+        <div class="actions">
+          <button id="add" class="primary">Ajouter un bloc</button>
+          <button id="replace" disabled>Modifier la sélection</button>
+          <button id="remove" disabled>Retirer</button>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <h2>Commentaires</h2>
+      <p id="anchor">Sélectionnez un bloc dans le document.</p>
+      <textarea id="comment" rows="3" aria-label="Commentaire" placeholder="Votre remarque…" autocomplete="off" spellcheck="false"></textarea>
+      <button id="annotate" disabled>Commenter le bloc</button>
+      <div id="comments"></div>
+    </aside>
+  </div>
+</main>
+<iframe id="pdf-frame" src="pdf.html" title="Lecture et annotations PDF" sandbox="allow-scripts allow-downloads" hidden></iframe>
+</html>
