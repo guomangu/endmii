@@ -34,6 +34,16 @@ Un éditeur ou un administrateur envoie à `POST /snapshot` un instantané chiff
 
 `POST /latest` renvoie le dernier instantané de la génération et de l’époque courantes ou `{"snapshot":null}` si aucun ne convient, notamment après révocation de son auteur. Un profil vierge du [client portable](../../portable/team/client.mjs) vérifie la signature, déchiffre puis reconstruit indépendamment le préfixe du journal pour comparer l’état Yjs complet avant adoption. Il reprend ensuite la lecture après la frontière. La [migration 005](../migrations/005.sql) conserve un instantané par génération et canal. Remplacer cet instantané ne supprime aucune opération.
 
+## Présence éphémère
+
+Sur activation explicite, le [client](../../portable/team/client.mjs) échange les positions relatives Yjs du curseur ou de la sélection par `POST /presence`. Il chiffre ces positions avec une clé AES-GCM distincte pour la présence de l’époque courante. Le paquet signé Ed25519 utilise le canal `presence` en v1 et un champ `cipher` limité à 512 caractères Base64. Le départ est signalé par la valeur signée `leave`.
+
+Le [relais](presence.rs) vérifie la session, les droits et la signature. Même un lecteur actif peut participer. La réponse `messages` contient uniquement les positions encore valides des autres appareils autorisés du même document, dans la même organisation, le même espace, la même génération et la même époque.
+
+Le champ `operation` indique l’heure Unix d’envoi en millisecondes sur 13 chiffres. Les horloges doivent être synchronisées. Le relais refuse les envois futurs, ceux qui ont atteint six secondes et les horodatages déjà reçus ou plus anciens du même appareil dans ce contexte. Un départ retire le curseur immédiatement et garde sa marque temporaire contre le rejeu jusqu’à expiration.
+
+La présence reste en mémoire sur une seule instance, sans écriture dans PostgreSQL, le journal ni les instantanés. Le redémarrage efface les positions et le relais refuse les paquets horodatés avant ou à la milliseconde de son démarrage. Le pilote limite la mémoire à 128 entrées et refuse la présence dans un espace de plus de 128 appareils actifs.
+
 ## Connexion du navigateur
 
 Le [banc Chromium](../tests/oidc.mjs) fournit au processus de test `GUUU_OIDC_ISSUER` et `GUUU_OIDC_JWKS` (clé publique). Sans ces deux paramètres, les routes de connexion sont absentes. Une configuration partielle est refusée.
