@@ -97,7 +97,7 @@ impl Login {
         Ok(())
     }
 }
-fn random() -> String {
+pub(super) fn random() -> String {
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -209,7 +209,10 @@ async fn callback(State(login): State<Arc<Login>>, req: Request) -> Result<Respo
     )?;
     Ok(private(Json(json!({"challenge":challenge}))))
 }
-async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Response, Status> {
+async fn finish<const ACCEPT: bool>(
+    State(login): State<Arc<Login>>,
+    req: Request,
+) -> Result<Response, Status> {
     login.check(&req, false)?;
     let (
         _,
@@ -234,6 +237,30 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     let remaining = deadline
         .checked_duration_since(Instant::now())
         .ok_or(DENIED)?;
+    let clear = format!(
+        "{}; Path=/login/; HttpOnly; SameSite=Strict; Max-Age=0",
+        login.cookie
+    );
+    if ACCEPT {
+        let epoch = tokio::time::timeout(
+            remaining,
+            identity::accept(
+                &mut db,
+                &login.issuer,
+                &sub,
+                &proof,
+                &snapshot,
+                &login.relay.presence,
+            ),
+        )
+        .await
+        .map_err(|_| DENIED)?
+        .map_err(|_| DENIED)?;
+        return Ok(private((
+            [(header::SET_COOKIE, clear)],
+            Json(json!({"epoch":epoch})),
+        )));
+    }
     let (role, expires_at, epoch, slot) = tokio::time::timeout(
         remaining,
         identity::issue(&mut db, &login.issuer, &sub, &proof, &digest, &snapshot),
@@ -241,10 +268,6 @@ async fn finish(State(login): State<Arc<Login>>, req: Request) -> Result<Respons
     .await
     .map_err(|_| DENIED)?
     .map_err(|_| DENIED)?;
-    let clear = format!(
-        "{}; Path=/login/; HttpOnly; SameSite=Strict; Max-Age=0",
-        login.cookie
-    );
     Ok(private((
         [(header::SET_COOKIE, clear)],
         Json(
@@ -283,7 +306,8 @@ pub fn install(router: Router, relay: Relay) -> Result<Router, Status> {
             .route("/login/", get(entry))
             .route("/login/start", post(start))
             .route("/login/callback", post(callback))
-            .route("/login/finish", post(finish))
+            .route("/login/finish", post(finish::<false>))
+            .route("/login/accept", post(finish::<true>))
             .with_state(login),
     ))
 }

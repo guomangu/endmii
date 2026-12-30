@@ -196,11 +196,19 @@ impl Presence {
     ) -> Result<(), Error> {
         let tx = client.transaction().await?;
         super::revoke_session(&tx, digest, s, target).await?;
+        self.commit_membership(tx, &s.org, &s.space).await
+    }
+    pub async fn commit_membership(
+        &self,
+        tx: tokio_postgres::Transaction<'_>,
+        org: &str,
+        space: &str,
+    ) -> Result<(), Error> {
         let mut cache = self.0.lock().await;
         tx.commit().await?;
         cache
             .entries
-            .retain(|entry| entry.packet.org != s.org || entry.packet.space != s.space);
+            .retain(|entry| entry.packet.org != org || entry.packet.space != space);
         Ok(())
     }
     pub async fn exchange(
