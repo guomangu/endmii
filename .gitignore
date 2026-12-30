@@ -1,3 +1,6 @@
 /target/
 .env
 .env.*
+
+# Distributions locales publiées sur GitHub Releases
+/releases/

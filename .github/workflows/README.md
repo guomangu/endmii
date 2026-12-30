@@ -13,6 +13,6 @@ Le checkout reste limité à une révision. La [qualification T22](../../tests/R
 
 ## Qualification native RC58
 
-[rc58.yml](rc58.yml) se déclenche sur `main` et `codex/qualification-rc58` si le workflow, ses tests `tests/browser/rc58-*` ou le lot RC58 changent. On peut aussi le relancer manuellement depuis Actions.
+[rc58.yml](rc58.yml) se déclenche sur `main` et `codex/qualification-rc58` si le workflow ou ses tests `tests/browser/rc58-*` changent. On peut aussi le relancer manuellement depuis Actions.
 
-Windows Server vérifie le ZIP avec Edge et exécute les tests Rust et DPAPI sur les sources de la révision sélectionnée. Fedora 44 et Debian 13 installent les paquets de la [RC58](../../releases/v0.1.0-rc58/) dans des conteneurs éphémères. Voir les [résultats et limites](../../QUALIFICATION.md).
+Windows Server vérifie le ZIP avec Edge et exécute les tests Rust et DPAPI sur les sources de la révision sélectionnée. Fedora 44 et Debian 13 installent les paquets de la [RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) dans des conteneurs éphémères. Voir les [résultats et limites](../../QUALIFICATION.md).

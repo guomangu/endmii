@@ -2,7 +2,7 @@
 
 **[Endmii Community & Commercial License 1.0](LICENSE) · Code source accessible** — Entrée en vigueur à la publication publique de la RC57 contenant cette licence. Les versions antérieures, dont la RC56, restent hors périmètre. Usage personnel ou professionnel interne, auto-hébergement et forks gratuits sous conditions. Pour commercialiser GUUU, accepter la licence par écrit. Au-delà de 10 000 € HT de recettes admissibles par exploitant et par année civile, [contrat signé](legal/COMMERCIAL.md) et [5 % sur le seul excédent](legal/ROYALTIES.md), sauf forfait convenu. [FAQ et contact](legal/FAQ.md) · [Droits tiers](THIRD_PARTY_NOTICES.md).
 
-**RC58** — Sous Windows, GUUU peut rouvrir un profil importé après un changement de port. Si le repère local manque, le journal complet doit correspondre exactement au profil. La RC58 reprend expressément la [licence Endmii 1.0](LICENSE) et fournit les [notices tierces](THIRD_PARTY_NOTICES.md) dans les [six distributions](releases/v0.1.0-rc58/). Les codecs sont identiques à ceux de la RC57.
+**RC58** — Sous Windows, GUUU peut rouvrir un profil importé après un changement de port. Si le repère local manque, le journal complet doit correspondre exactement au profil. La RC58 reprend expressément la [licence Endmii 1.0](LICENSE) et fournit les [notices tierces](THIRD_PARTY_NOTICES.md) dans les [six distributions](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58). Les codecs sont identiques à ceux de la RC57.
 
 **Nouveauté RC56** — Le [partage permanent autonome](PARTAGE_AUTONOME.md) permet de lire une sélection publiée quand le propriétaire est hors ligne. Le relais et la copie chiffrée nécessitent une configuration séparée. Cette option expérimentale reste désactivée par défaut. Les anciens liens restent utilisables.
 
@@ -28,7 +28,7 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 **Une application GUUU et un stockage S3 suffisent.** Le site Web permet aux personnes sans application d’ouvrir les liens dans leur navigateur. Vous pouvez héberger vous-même cette interface statique.
 
-[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) · [Fichiers sur main](releases/v0.1.0-rc58/) · [Guide technique](DEVELOPPEMENT.md)
+[Ouvrir GUUU sur le Web](https://guuu.fr/portable/) · [Télécharger la RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) · [Fichiers sur main](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) · [Guide technique](DEVELOPPEMENT.md)
 
 > **La RC58 est une préversion pour Linux, Windows, le Web et Android.** Le site public peut servir une version antérieure. Commencez avec des fichiers de test et gardez une copie indépendante de vos données.
 
@@ -67,7 +67,7 @@ Dans **Médias → Plan et suivi**, choisissez **Gérer les sources** pour ouvri
 - **[Media Center V2](MEDIA_V2.md)** — dans Médias → Organiser, explorez les œuvres par univers, genre, artiste ou saison. Enregistrez vos vues hors ligne et corrigez les associations depuis les fiches. Les originaux restent à leur emplacement.
 - **Second appareil** — le propriétaire peut synchroniser séparément les décisions et les réponses réutilisables. Les autorisations restent locales.
 - **Métadonnées** — consultation ponctuelle des éditions et pistes MusicBrainz et de l’index Cover Art Archive dans le Drive GTK identifié. iTunes France propose des liens texte sur demande. Voir le [bilan des API](MEDIA_API_QUALIFICATION.md).
-- **Transferts Linux** — lors d’une reprise après saturation du disque, le client vérifie les octets déjà écrits avant de poursuivre. Voir aussi les [changements précédents](releases/v0.1.0-rc27/).
+- **Transferts Linux** — lors d’une reprise après saturation du disque, le client vérifie les octets déjà écrits avant de poursuivre. Voir aussi les [changements précédents](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc27).
 
 ### Rappels de la RC24
 
@@ -118,7 +118,7 @@ Les versions RC17 proposent encore une reconstruction manuelle de l’index. Sur
 <a id="installation"></a>
 ## Télécharger et installer
 
-La [RC58](releases/v0.1.0-rc58/) réunit les six distributions. Le RPM et le DEB portent la révision 58, et l’APK signé le code 58.
+La [RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) réunit les six distributions. Le RPM et le DEB portent la révision 58, et l’APK signé le code 58.
 
 | Plateforme | Fichier ou accès | Installation |
 |---|---|---|

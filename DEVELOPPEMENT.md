@@ -1,5 +1,7 @@
 # GUUU · Construction et validation
 
+Le dossier local `releases/` est ignoré par Git. Publier les distributions et leur manifeste SHA-256 sur [GitHub Releases](https://github.com/guomangu/endmii/releases).
+
 [Retour au guide utilisateur](README.md)
 
 [Diagnostic du premier démarrage du Drive](PERFORMANCE_DRIVE.md)
@@ -18,7 +20,7 @@ python3 packaging/static-zip.py --verify "$out/guuu-web.zip"
 python3 packaging/test_static_zip.py
 ```
 
-Pour T19, utiliser le ZIP du [lot RC18 vérifié](releases/README.md), avec `lot` défini comme dans ce guide. Après installation des dépendances [Playwright](tests/browser/README.md), prévoir OpenSSL et exécuter sur une extraction neuve. Sans argument, le test utilise les sources du checkout.
+Pour T19, utiliser le ZIP du [lot RC18 vérifié](packaging/DISTRIBUTIONS.md), avec `lot` défini comme dans ce guide. Après installation des dépendances [Playwright](tests/browser/README.md), prévoir OpenSSL et exécuter sur une extraction neuve. Sans argument, le test utilise les sources du checkout.
 
 ```bash
 extrait=$(mktemp -d) &&

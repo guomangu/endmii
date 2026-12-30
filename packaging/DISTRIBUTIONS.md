@@ -2,7 +2,7 @@
 
 ## Préversion disponible
 
-La [RC58](v0.1.0-rc58/) réunit les paquets Fedora et Debian, les archives Linux et Windows x64, le ZIP Web, l’APK signé et le manifeste SHA-256 commun. Le partage autonome reste facultatif et réservé aux essais isolés.
+La [RC58](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc58) réunit les paquets Fedora et Debian, les archives Linux et Windows x64, le ZIP Web, l’APK signé et le manifeste SHA-256 commun. Le partage autonome reste facultatif et réservé aux essais isolés.
 
 ## Préparer un lot complet avec Android
 
@@ -23,7 +23,3 @@ Depuis la racine du projet, définir `lot` et `bin_win` comme chemins absolus du
 ```
 
 Le contrôle exige exactement ces six fichiers et `SHA256SUMS`. Réaliser aussi [T19 sur le ZIP extrait](../DEVELOPPEMENT.md#distribution-web) et les essais de mise à niveau sur profils de test sans désinstallation. Conserver les preuves avec le commit et les versions des outils. Après qualification, joindre les sept fichiers à la préversion GitHub, télécharger les pièces dans un autre dossier neuf et comparer au manifeste local conservé. Ne jamais régénérer les sommes à partir du téléchargement. Les empreintes ne certifient pas l’identité de l’éditeur.
-
-## Archives historiques
-
-La [RC17](v0.1.0-rc17/) apporte la corbeille du Drive, la suppression groupée et le correctif du lecteur vidéo Linux. Les huit distributions et leurs empreintes sont regroupées dans ce dossier. Android passe au code 17 et Linux à la révision 12. La [RC16](v0.1.0-rc16/) introduisait les échanges directs sur S3 et le site de secours indépendant. La [RC15](v0.1.0-rc15/) est une étape intermédiaire. Les anciens paquets [RC14](v0.1.0-rc14/) et [RC13 intermédiaire](v0.1.0-rc13/) sont figés. Les versions [RC12](v0.1.0-rc12/), [RC11](v0.1.0-rc11/), [RC10](v0.1.0-rc10/), [RC9](v0.1.0-rc9/), [RC8](v0.1.0-rc8/) et [RC7](v0.1.0-rc7/) restent disponibles. Voir le [guide utilisateur](../README.md) pour l’installation. Chaque sous-dossier est une distribution figée. Les archives empaquetées sont générées et ne se modifient pas à la main.

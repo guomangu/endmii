@@ -1,6 +1,6 @@
 # Contrôle des distributions RC56
 
-Les six fichiers du [répertoire RC56](../releases/v0.1.0-rc56/) au tag `v0.1.0-rc56` (commit `6654cff`) correspondent au [manifeste SHA-256](../releases/v0.1.0-rc56/SHA256SUMS). Le contrôle local par `sha256sum -c SHA256SUMS` donne six succès. Cette comparaison ne certifie pas la provenance du manifeste.
+Les six fichiers du [répertoire RC56](https://github.com/guomangu/endmii/releases/tag/v0.1.0-rc56) au tag `v0.1.0-rc56` (commit `6654cff`) correspondent au [manifeste SHA-256](https://github.com/guomangu/endmii/releases/download/v0.1.0-rc56/SHA256SUMS). Le contrôle local par `sha256sum -c SHA256SUMS` donne six succès. Cette comparaison ne certifie pas la provenance du manifeste.
 
 ## Contenu observé
 

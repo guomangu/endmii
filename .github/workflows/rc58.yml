@@ -5,7 +5,6 @@ on:
     paths:
       - '.github/workflows/rc58.yml'
       - 'tests/browser/rc58-*'
-      - 'releases/v0.1.0-rc58/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +22,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $dir = 'releases/v0.1.0-rc58'
           $zip = "$dir/guuu-windows-x86_64.zip"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/guomangu/endmii/releases/download/v0.1.0-rc58/guuu-windows-x86_64.zip" -OutFile $zip
           if ((Get-FileHash $zip).Hash -ne '5caa9a0b5499a093394c6422bb85e0ca336b20d732ab1ca9a8a0619e29bcd711') { throw 'SHA-256' }
           Expand-Archive $zip -DestinationPath dist
           $p = Start-Process .\dist\guuu-windows.exe -ArgumentList '--self-test' -Wait -PassThru
@@ -62,8 +63,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Installation et ouverture sous Xvfb
-        working-directory: releases/v0.1.0-rc58
         run: |
+          mkdir -p releases/v0.1.0-rc58
+          cd releases/v0.1.0-rc58
+          url=https://github.com/guomangu/endmii/releases/download/v0.1.0-rc58/
+          curl -fsSLO "${url}SHA256SUMS"
+          echo '2df5e2ca32448197efcf5d6a5098fff28b74f84457f24c6ea4b2c7a4af195055  SHA256SUMS' | sha256sum -c -
+          while read -r hash file; do
+            curl -fsSLO "${url}${file}"
+          done < SHA256SUMS
           sha256sum -c SHA256SUMS
           docker run --rm -v "$PWD:/pkg:ro" -w /pkg ${{ matrix.image }} bash -euc '
             if test -f /etc/fedora-release; then
