@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {createHash} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
+import {createHash,randomBytes} from 'node:crypto'
 import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
@@ -19,12 +19,25 @@ const first='Commentaire secret 351'
 const updated=marker+' · '+change
 const browser=await chromium.launch()
 const errors=[],traffic=[],responses=[],secrets=[marker,change,first,'PRIVATE KEY']
+const rescue=process.argv.includes('--rescue')
+const credentials=rescue?join(root,'rescue.guuu'):kits
+const password=rescue?randomBytes(32).toString('hex'):''
+if(rescue)secrets.push(password)
 let server
 function run(tool,...args){
+  const lines=tool==='rescue'?2:['history','rebuild'].includes(tool)?1:0
+  return execute(tool,args,rescue && lines?(password+'\n').repeat(lines):undefined)
+}
+function execute(tool,args,input){
   const file=fileURLToPath(new URL('../team/browser-'+tool+'.mjs',import.meta.url))
-  const output=execFileSync(process.execPath,[file,...args],{stdio:'pipe',timeout:30000})
-  traffic.push(output)
-  return output
+  const result=spawnSync(process.execPath,[file,...args],{stdio:'pipe',timeout:30000,input})
+  if(result.error || result.signal || !result.stdout || !result.stderr)throw Error('Exécution interrompue')
+  for(const bytes of [result.stdout,result.stderr]){
+    if(input && bytes.includes(input.trim().split('\n')[0]))throw Error('Secret exposé')
+    traffic.push(bytes)
+  }
+  if(result.status!==0)throw Error('Commande refusée : '+tool)
+  return result.stdout
 }
 async function fingerprint(dir){
   const digest=createHash('sha256')
@@ -97,12 +110,25 @@ try{
   run('backup','save',kits,source,archive)
   const baseline=await fingerprint(archive)
   const digest=createHash('sha256').update(await readFile(join(archive,'archive.sqlite'))).digest('hex')
+  if(rescue){
+    run('rescue',kits,archive,credentials)
+    traffic.push(await readFile(credentials))
+    await rm(kits,{recursive:true})
+    await assert.rejects(readdir(kits),{code:'ENOENT'})
+  }
   await rm(source,{recursive:true})
-  const list=JSON.parse(run('history',kits,archive,'--list'))
+  if(rescue){
+    const incorrect=randomBytes(32).toString('hex')+'\n'
+    assert.throws(()=>execute('history',[credentials,archive,'--list'],incorrect),/Commande refusée/)
+    assert.throws(()=>execute('rebuild',[credentials,archive,'1',fresh,destination,String(port)],incorrect),/Commande refusée/)
+    await assert.rejects(readdir(fresh),{code:'ENOENT'})
+    await assert.rejects(readdir(destination),{code:'ENOENT'})
+  }
+  const list=JSON.parse(run('history',credentials,archive,'--list'))
   assert.deepEqual(list,{total:2,digest,revisions:[0,1,2]})
   for(const [revision,text,args] of [[1,marker,['1']],[2,shortened,[]]]){
     const base=join(root,'revision-'+revision)
-    for(const ext of ['txt','json'])run('history',kits,archive,base+'.'+ext,...args)
+    for(const ext of ['txt','json'])run('history',credentials,archive,base+'.'+ext,...args)
     assert.equal(await readFile(base+'.txt','utf8'),text)
     const report=JSON.parse(await readFile(base+'.json','utf8'))
     assert.equal(report.text,text)
@@ -114,19 +140,19 @@ try{
     assert.equal(thread.device,'admin')
     assert.equal(thread.detached,revision===2)
     if(revision===1)assert.deepEqual([thread.start,thread.end],[0,4])
-    assert.throws(()=>run('history',kits,archive,base+'.txt',...args))
+    assert.throws(()=>run('history',credentials,archive,base+'.txt',...args),/Commande refusée/)
   }
-  const rebuild=()=>run('rebuild',kits,archive,'1',fresh,destination,String(port))
+  const rebuild=()=>run('rebuild',credentials,archive,'1',fresh,destination,String(port))
   rebuild()
   const rebuilt=await fingerprint(destination)
-  assert.throws(rebuild)
+  assert.throws(rebuild,/Commande refusée/)
   assert.equal(await fingerprint(destination),rebuilt)
   const readAdmin=async dir=>JSON.parse(await readFile(kit('admin-1',dir),'utf8'))
-  const before=await readAdmin(kits),after=await readAdmin(fresh)
-  for(const key of ['space','doc','token','privateKey','keys','commentKeys','presenceKeys']){
+  const after=await readAdmin(fresh),before=rescue?null:await readAdmin(kits)
+  if(before)for(const key of ['space','doc','token','privateKey','keys','commentKeys','presenceKeys']){
     assert.notDeepEqual(before[key],after[key])
   }
-  for(const profile of [before,after]){
+  for(const profile of [before,after].filter(Boolean)){
     for(const [,key] of [...profile.keys,...profile.commentKeys,...profile.presenceKeys]){
       secrets.push(key,Buffer.from(key,'base64'))
     }
@@ -141,7 +167,7 @@ try{
   }
   const resume=()=>startBrowserServer(undefined,{directory:destination,create:false})
   server=await resume()
-  await open('admin-1',403)
+  if(!rescue)await open('admin-1',403)
   const copy=await open('admin-1',null,fresh)
   await provenance(copy)
   await copy.click('#snapshot')
@@ -163,7 +189,7 @@ try{
   await Promise.all(responses)
   for(const frame of traffic) for(const secret of secrets) assert(!frame.includes(secret),'Valeur privée exposée')
   assert.deepEqual(errors,[])
-  console.log('Chromium',browser.version(),'historique, reconstruction indépendante, provenance, instantané et édition OK')
+  console.log('Chromium',browser.version(),rescue?'secours':'kits','historique, reconstruction indépendante, provenance, instantané et édition OK')
 }finally{
   await browser.close()
   await server?.close()

@@ -52,6 +52,7 @@ node tests/browser/team-presence.mjs
 node tests/browser/team-restart.mjs
 node tests/browser/team-recovery.mjs
 node tests/browser/team-rebuild.mjs
+node tests/browser/team-rebuild.mjs --rescue
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
 node tests/browser/team-transfer.mjs
