@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-31T00:42:39+01:00_
+_Dernière mise à jour : 2026-12-31T00:58:04+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Intégration de la collaboration dans le Drive** (`PENDING` — 2026-12-31T00:42:39+01:00)
-  - Créer et retrouver les espaces et documents depuis le Drive avec gestion dynamique des membres, des clés et des droits, sans dépendre des quatre documents du laboratoire.
+- [ ] **Cloud · Intégration de la collaboration dans le Drive** (`IN_PROGRESS` — 2026-12-31T00:58:04+01:00)
+  - Création et réouverture depuis le Drive, espaces, documents et droits dynamiques sous garde expérimentale.
