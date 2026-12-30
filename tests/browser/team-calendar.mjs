@@ -75,6 +75,21 @@ try{
   await admin.fill('#project-due','2026-03-29')
   await admin.click('#project-save')
   await saved(admin)
+  // The displayed month is deliberately outside each problematic transition.
+  await month(admin,'01')
+  for(const value of ['2026-03-28','2026-10-24']){
+    await admin.click('#agenda-new')
+    await admin.fill('#agenda-title','Série hors fenêtre 518')
+    await admin.fill('#agenda-start',value+'T02:30')
+    await admin.fill('#agenda-end',value+'T03:30')
+    await admin.selectOption('#agenda-freq','DAILY')
+    await admin.fill('#agenda-count','3')
+    await admin.click('#agenda-save')
+    await admin.locator('#agenda-message',{hasText:'Publication refusée'}).waitFor()
+    assert.equal(await admin.inputValue('#agenda-title'),'Série hors fenêtre 518')
+    assert.equal(await admin.inputValue('#agenda-start'),value+'T02:30')
+    await admin.click('#agenda-cancel')
+  }
   await month(admin,'03')
   await series(admin,spring,'2026-03-28')
   await events(admin,spring).nth(1).locator('.agenda-move').click()
