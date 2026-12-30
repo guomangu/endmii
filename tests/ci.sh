@@ -36,6 +36,7 @@ node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs
 node tests/browser/sync-offline.mjs
 node tests/browser/sync-restart.mjs
+node tests/browser/sync-archive.mjs
 npm ci --prefix tests/studio --ignore-scripts --no-audit
 npm run build --prefix tests/studio
 npm test --prefix tests/studio
