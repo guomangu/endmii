@@ -48,7 +48,7 @@ function openInitial(bytes) {
   const text=item ? item.content.str : ''
   provenance(name,format,revision,text)
   check(sameBytes(content,initialUpdate(text,item?.id.client)))
-  return content
+  return {update:content,origin:Object.freeze({name,format,revision})}
 }
 
 function commentText(text) {
@@ -94,7 +94,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     Y.applyUpdate(state,update)
     if (trial) Y.applyUpdate(trial,update)
   }
-  let seen = new Set(), snapshotVerifiedLocally=false, initialization
+  let seen = new Set(), snapshotVerifiedLocally=false, initialization, source=null
   function active() {
     if (!state) throw new Error('Client fermé')
   }
@@ -122,7 +122,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     // Insertions et suppressions de texte brut uniquement.
     check((ds.clients.size > 0 || structs.length > 0) && structs.every(item =>
       item.content instanceof Y.ContentString && (item.parent === null || item.parent === channel)))
-    return update
+    return {update}
   }
 
   function initialize({name,format,revision,text}) {
@@ -228,7 +228,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       for (const [id,queued] of outbox) {
         const message = {...queued}
         check(message.v===1 && id === message.operation && message.device === device)
-        const update = await decrypt(message)
+        const {update} = await decrypt(message)
         active()
         if (outbox.browser===true && !canReceive()) return
         receive(update)
@@ -250,10 +250,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const message = {...entry}
           const id = JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq === after+1 && !seen.has(id))
-          const update = await decrypt(message)
+          const {update,origin} = await decrypt(message)
           active()
           if (!canReceive()) return
           receive(update)
+          if(origin) source=origin
           initialization=undefined
           seen.add(id)
           after++
@@ -459,7 +460,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // comparing its canonical state before applying the snapshot to Yjs.
   async function verifyPrefix(frontier,expected,guard) {
     const replay = new Y.Doc(), identities = new Set()
-    let cursor = 0
+    let cursor = 0, source=null
     try {
       while (cursor<frontier) {
         guard()
@@ -471,7 +472,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
           const message={...entry}
           const id=JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq===cursor+1 && !identities.has(id))
-          const update=await decrypt(message)
+          const {update,origin}=await decrypt(message)
+          if(origin) source=origin
           guard()
           Y.applyUpdate(replay,update)
           identities.add(id)
@@ -480,7 +482,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       }
       check(!replay.store.pendingStructs && !replay.store.pendingDs)
       check(sameBytes(Y.encodeStateAsUpdate(replay),expected))
-      return identities
+      return {identities,source}
     } finally { replay.destroy() }
   }
 
@@ -494,7 +496,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     const digest=await sha256(JSON.stringify(fields.map(field=>body[field])))
     guard()
     // Bump with the pinned dependency or any change to the prefix verifier.
-    return JSON.stringify(['GUUU-team-proof-v2','13.6.33',org,space,doc,generation,epoch,
+    return JSON.stringify(['GUUU-team-proof-v3','13.6.33',org,space,doc,generation,epoch,
       channel,device,role,directory,digest])
   }
 
@@ -504,9 +506,23 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     try {
       const entries=await proof.read(binding)
       guard()
-      if(!Array.isArray(entries) || entries.length!==frontier) return null
+      if(!Array.isArray(entries) || entries.length<frontier || entries.length>frontier+18) return null
+      let source=null
+      if(entries.length>frontier) {
+        const cipher=entries.slice(frontier).map((chunk,i)=>{
+          check(typeof chunk==='string' && chunk.length<=512 && chunk.startsWith(i+':'))
+          return chunk.slice(chunk.indexOf(':')+1)
+        }).join('')
+        const bytes=await unseal(ring.get(epoch),decode64(cipher),binding)
+        try {
+          guard()
+          const {name,format,revision}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+          provenance(name,format,revision,'')
+          source=Object.freeze({name,format,revision})
+        } finally { bytes.fill(0) }
+      }
       const identities=new Set()
-      for(const id of entries) {
+      for(const id of entries.slice(0,frontier)) {
         check(typeof id==='string' && id.length<=256 && !identities.has(id))
         const [version,author,operation]=JSON.parse(id)
         check(positive(version) && version<=epoch && ring.has(version) &&
@@ -516,17 +532,29 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         identities.add(id)
       }
       check(identities.size===frontier)
-      return identities
+      return {identities,source}
     } catch {
       guard()
       return null
     }
   }
 
-  async function remember(binding,identities,guard) {
+  async function remember(binding,{identities,source},guard) {
     if(!binding) return
     guard()
-    try { await proof.write(binding,[...identities]) }
+    try {
+      const entries=[...identities]
+      if(source) {
+        // Keep each proof record within the browser cache's 512-character limit.
+        const bytes=new TextEncoder().encode(JSON.stringify(source))
+        try {
+          const cipher=base64(await seal(ring.get(epoch),bytes,binding))
+          guard()
+          for(let i=0;i<cipher.length;i+=500) entries.push(i/500+':'+cipher.slice(i,i+500))
+        } finally { bytes.fill(0) }
+      }
+      await proof.write(binding,entries)
+    }
     catch { /* Quota or cache failures never invalidate a verified replay. */ }
     guard()
   }
@@ -543,7 +571,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       const bytes=Y.encodeStateAsUpdate(state)
       try {
         check(bytes.length+29<=675000)
-        const identities=await verifyPrefix(after,bytes,guard)
+        const prefix=await verifyPrefix(after,bytes,guard)
         guard()
         body.cipher=base64(await seal(ring.get(epoch),bytes,snapshotContext(body)))
         guard()
@@ -555,7 +583,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         guard()
         check(result.frontier===after)
         const binding=await proofBinding(body,guard)
-        await remember(binding,identities,guard)
+        await remember(binding,prefix,guard)
         guard()
         return after
       } finally { bytes.fill(0) }
@@ -585,7 +613,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const binding=await proofBinding(body,guard)
         const cached=await cachedPrefix(binding,body.frontier,guard)
         guard()
-        const identities=cached ?? await verifyPrefix(body.frontier,bytes,guard)
+        const prefix=cached ?? await verifyPrefix(body.frontier,bytes,guard)
         guard()
         candidate=new Y.Doc()
         mirror=new Y.Doc()
@@ -593,7 +621,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         Y.applyUpdate(mirror,bytes)
         check(!candidate.store.pendingStructs && !candidate.store.pendingDs)
         check(sameBytes(Y.encodeStateAsUpdate(candidate),bytes))
-        if(!cached) await remember(binding,identities,guard)
+        if(!cached) await remember(binding,prefix,guard)
         guard()
         snapshotVerifiedLocally=!!cached
         state.destroy()
@@ -601,7 +629,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         state=candidate
         trial=mirror
         candidate=mirror=null
-        seen=identities
+        source=prefix.source
+        seen=prefix.identities
         after=body.frontier
         return after
       } finally {
@@ -619,6 +648,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     comment:(start,end,text)=>sendComment(null,start,end,text),
     reply:(id,text)=>sendComment(id,null,null,text),syncComments,
     get comments() { return comments() },
+    get source() { return source },
     get snapshotVerifiedLocally() { return snapshotVerifiedLocally },
     get text() { active(); return state.getText(channel).toString() },
     get pending() { return outbox.size },
@@ -640,7 +670,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       trial?.destroy()
       trial = null
       state = token = null
-      privateKey = proof = null
+      source = privateKey = proof = null
       snapshotVerifiedLocally=false
       trusted.clear()
       ring.clear()
