@@ -435,7 +435,7 @@ for(const [label,version] of [['PDF',5],['Projet',7]]){
         // Simulate an old schema before the first durable state fingerprint.
         const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE name='messages'").get()
         db.exec('DROP TABLE messages')
-        const prior=sql.replace('v IN (2,3,5,7)','v IN (2,3,5)').replace(' OR (v=8 AND seq BETWEEN 2 AND 4096)','')
+        const prior=sql.replace('v IN (2,3,5,7)','v IN (2,3,5)').replace(' OR (v IN (8,9,10,11) AND seq BETWEEN 2 AND 4096)','')
         db.exec(version===7 ? prior : prior.replace('v IN (2,3,5)','v IN (2,3)').replace(' OR (v=6 AND seq BETWEEN 2 AND 101)',''))
       }
       state.ready()
@@ -471,4 +471,86 @@ test('Projet : borne de 4096 opérations et rejeu à la limite',t=>{
   }
   assert.equal(store.append(member.token,last).seq,4096)
   assert.throws(()=>store.append(member.token,scopedMessage(7,member,4096)),{status:507})
+})
+
+test('Projet : commentaires, archivage exclusif et reprise après perte de réponse',async t=>{
+  const admin=user('admin'),editor=user('editor'),commenter=user('commenter'),reader=user('reader')
+  const {post,restart}=await lab(t,admin,editor,commenter,reader)
+  const append=(member,v,after,status)=>post('append',member,scopedMessage(v-1,member,after),status)
+  await post('initialize',editor,scopedMessage(7,editor),200)
+  await append(reader,9,1,403)
+  await append(commenter,8,1,403)
+  await append(admin,11,1,409)
+  for(const member of [editor,reader,commenter]) await append(member,10,1,403)
+  await append(commenter,9,1,200)
+  await append(editor,9,2,200)
+  await append(admin,9,3,200)
+  await append(admin,10,3,409)
+  const archived=scopedMessage(9,admin,4)
+  await post('append',admin,archived,200)
+  await restart()
+  assert.deepEqual(await post('append',admin,archived,200),{seq:5})
+  for(const member of [admin,editor]){
+    await append(member,8,5,409)
+    await append(member,9,5,409)
+  }
+  await append(commenter,9,5,409)
+  await append(admin,10,5,409)
+  await append(editor,11,5,403)
+  await append(admin,11,4,409)
+  await append(admin,11,5,200)
+  await append(admin,11,6,409)
+  await append(editor,8,6,200)
+  assert.deepEqual(await post('append',admin,archived,200),{seq:5})
+  await append(commenter,9,7,200)
+  const {messages}=await post('pull',reader,query(reader),200)
+  assert.deepEqual(messages.map(m=>m.v),[7,9,9,9,10,11,8,9])
+})
+
+test('Projet v8 antérieur, migration paresseuse et conservation du verrou après sauvegarde',async t=>{
+  const {browserState}=await import('./browser-state.mjs')
+  const {capture,install,release}=await import('./browser-archive.mjs')
+  const parent=await mkdtemp(join(tmpdir(),'project-archive-'))
+  const source=join(parent,'source'),dest=join(parent,'restored'),doc=random()
+  const members=['admin','alice','bob','reader','commenter'].map(device=>({
+    ...user(['alice','bob'].includes(device)?'editor':device),org:'atelier',space:'essai',doc,device}))
+  const [admin,editor,,,commenter]=members
+  let store
+  t.after(async()=>{store?.close();await rm(parent,{recursive:true,force:true})})
+  function open(directory,create=false){
+    const state=browserState(create?{directory,create,port:17023,selective:true}:{directory,create})
+    const prepare=state.prepare
+    let db
+    state.prepare=connection=>{db=connection;prepare(connection)}
+    store=openStore(state.path,state)
+    const schema=()=>db.prepare("SELECT sql FROM sqlite_schema WHERE name='messages'").get().sql
+    if(create){
+      for(const {privateKey,...seed} of members) store.seed(seed)
+      const prior=schema().replace('v IN (8,9,10,11)','v=8')
+      db.exec('DROP TABLE messages')
+      db.exec(prior)
+      store.initialize(admin.token,scopedMessage(7,admin))
+      store.append(editor.token,scopedMessage(7,editor,1))
+    }
+    state.ready()
+    return schema
+  }
+  open(source,true)
+  store.close()
+  const schema=open(source)
+  assert.match(schema(),/v=8 AND/)
+  assert.throws(()=>store.append(commenter.token,scopedMessage(8,commenter,1)),{status:409})
+  assert.match(schema(),/v=8 AND/)
+  store.append(commenter.token,scopedMessage(8,commenter,2))
+  assert.match(schema(),/v IN \(8,9,10,11\)/)
+  store.append(admin.token,scopedMessage(9,admin,3))
+  store.close()
+  store=null
+  const {bytes}=capture(source)
+  install(bytes,dest)
+  release(dest,image=>image.bytes.equals(bytes))
+  open(dest)
+  assert.throws(()=>store.append(editor.token,scopedMessage(7,editor,4)),{status:409})
+  assert.equal(store.append(admin.token,scopedMessage(10,admin,4)).seq,5)
+  assert.equal(store.append(editor.token,scopedMessage(7,editor,5)).seq,6)
 })
