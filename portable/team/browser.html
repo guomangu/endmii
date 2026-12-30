@@ -40,6 +40,16 @@
       <button id="accept">Accepter l’invitation</button>
       <p id="accept-status" role="status"></p>
     </aside>
+    <aside id="ax-join" hidden>
+      <h2>Rejoindre l’espace essai</h2>
+      <p>Avec le compte de test guest, vous pourrez commenter et relire <strong>tout l’historique des quatre documents</strong> après remise des kits. L’acceptation ferme les sessions de l’espace jusqu’au renouvellement des clés.</p>
+      <label for="ax-identity">Identité privée de test · guest-identity.json</label>
+      <input type="file" id="ax-identity" accept=".json" autocomplete="off">
+      <label for="ax-invitation">Référence reçue en privé · valable 15 minutes</label>
+      <input id="ax-invitation" autocomplete="off" spellcheck="false" autocapitalize="off" data-private>
+      <button id="ax-accept">Accepter et me connecter comme guest</button>
+      <p id="ax-accept-status" role="status"></p>
+    </aside>
   </section>
   <p id="status" role="status">En attente d’un kit de test.</p>
   <section id="workspace" hidden>
@@ -150,6 +160,18 @@
     <p>Les auteurs créent un instantané toutes les dix opérations synchronisées. À la réouverture, le navigateur vérifie une preuve locale ou relit le journal conservé.</p>
     <aside id="admin" hidden>
       <h2>Gestion des accès</h2>
+      <div id="ax-invites" hidden>
+        <h3>Inviter guest dans l’espace essai</h3>
+        <p>Après acceptation et remise des kits, guest pourra commenter et relire <strong>tout l’historique des quatre documents</strong>. L’acceptation ferme toutes les sessions.</p>
+        <button id="ax-invite">Inviter guest à commenter</button>
+        <p>Transmettez la référence en privé à guest. Elle est à usage unique et valable 15 minutes. Conservez-la pour pouvoir annuler après fermeture.</p>
+        <label for="ax-reference">Référence à copier ou à coller pour annuler</label>
+        <input id="ax-reference" autocomplete="off" spellcheck="false" autocapitalize="off" data-private>
+        <button id="ax-cancel">Annuler cette invitation</button>
+        <p id="ax-invite-status" role="status"></p>
+        <p>Après acceptation, laissez le pilote ouvert et renouvelez les kits sur le poste de confiance. Remplacez DIR_KITS par le chemin du dossier privé.</p>
+        <code id="ax-command"></code>
+      </div>
       <div id="invites" hidden>
         <h3>Inviter un membre</h3>
         <p>Invitation valable 15 minutes. Gardez le fichier pour annuler avant acceptation, même après reprise du relais persistant. Transmettez le kit individuel seulement après acceptation.</p>
