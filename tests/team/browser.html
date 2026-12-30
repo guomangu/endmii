@@ -54,6 +54,17 @@
     <textarea id="editor" maxlength="64000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="help"></textarea>
     <div class="line"><button id="download">Télécharger une copie TXT</button><span id="count"></span></div>
     <p id="help">Attendez la confirmation locale avant de fermer. Rouvrez le même kit, dans le même profil et à la même adresse, pour reprendre les envois. Le téléchargement crée une copie en clair.</p>
+    <aside id="comments" hidden>
+      <h2>Commentaires <span id="comment-count"></span></h2>
+      <div id="comment-compose">
+        <p>Sélectionnez un passage de la note, puis écrivez votre commentaire. Les messages sont chiffrés avant envoi. Les brouillons restent dans cet onglet.</p>
+        <label for="comment-text">Votre commentaire</label>
+        <textarea id="comment-text" maxlength="2000" autocomplete="off" spellcheck="false"></textarea>
+        <button id="comment-add">Commenter la sélection</button>
+      </div>
+      <p id="comment-status" role="status"></p>
+      <div id="comment-list"></div>
+    </aside>
     <div class="line snapshots">
       <button id="snapshot" disabled>Créer un instantané chiffré</button>
       <p id="snapshot-status" role="status" data-local="false"></p>
