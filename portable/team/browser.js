@@ -10,9 +10,20 @@ const el = id => document.getElementById(id)
 const editor = el('editor'), kit = el('kit')
 const axum=location.protocol==='http:' && location.hostname==='127.0.0.1' &&
   !!location.port && location.pathname==='/team-axum'
-const login=el('oidc-login')
+const login=el('oidc-login'),slot=el('document-slot')
+function kitName(number,device,epoch){
+  return (number===1?'':'doc-'+number+'-')+device+'-'+epoch+'.json'
+}
 if(axum){
   el('start').querySelector('aside').hidden=true
+  el('start').querySelector('h1').textContent='Ouvrir un document'
+  el('start').querySelector('h1 + p').textContent='Choisissez le même document sur chaque appareil. Pour en changer, fermez la session puis ouvrez le kit du nouveau document.'
+  el('document-choice').hidden=false
+  slot.onchange=()=>{
+    kit.value=''
+    el('document-example').textContent='Exemple pour Alice à la première époque · '+kitName(Number(slot.value),'alice',1)
+  }
+  slot.onchange()
   el('warning').textContent='Choisissez un kit de test sans jeton. Les clés privées restent sur cet appareil. La connexion locale utilise un second facteur simulé.'
 }
 const originalDevices = ['admin','alice','bob','reader']
@@ -63,10 +74,15 @@ async function parse(file) {
   } else if (threads && data.authors?.length===6) devices.push('guest')
   if (selective) check(devices.length>=6 && presence)
   const fields=(axum?'activeDevices,':'')+(threads?'authors,commentKeys,':'authors,')
-  check(Object.keys(data).sort().join(',')===fields+'device,doc,epoch,keys,'+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
+  const documentFields=axum?'device,doc,documentSlot,epoch,keys,loginPrivateKey,':'device,doc,epoch,keys,'
+  check(Object.keys(data).sort().join(',')===fields+documentFields+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
   if (axum) {
+    const {loginPrivateKey,documentSlot}=data
+    check([1,2,3,4].includes(documentSlot) && (space==='essai' || documentSlot===1))
+    check(typeof loginPrivateKey==='string' && loginPrivateKey.length<=512 &&
+      loginPrivateKey.startsWith('-----BEGIN PRIVATE KEY-----') && loginPrivateKey!==privateKey)
     const members=data.activeDevices
     check(!selective && presence && Array.isArray(members) && members.includes(device) && members.includes('admin'))
     check(members.every(id=>originalDevices.includes(id)) && new Set(members).size===members.length)
@@ -609,6 +625,9 @@ function close(timeout=false) {
   editor.value = kit.value = ''
   for (const id of ['device','role','epoch','pending','count']) el(id).textContent=''
   el('workspace').hidden = el('close').hidden = true
+  el('current-document').hidden=true
+  el('current-document').textContent=''
+  slot.disabled=false
   el('start').hidden = kit.disabled = false
   if (!sessionToken) return status('Session fermée.')
   const message=timeout===true?'Session expirée. Reconnectez-vous.':'Session fermée.'
@@ -854,8 +873,8 @@ function setupAxumRoster(s,epoch,members) {
   inviteStatus('roster-status',s.targets.size?'Choisissez un appareil à retirer.':'Aucun autre appareil dans cet espace.')
   el('rotation-guide').textContent='Sur le poste de confiance, gardez le pilote ouvert. Remplacez DIR_KITS par le chemin absolu du dossier des kits de test.'
   el('rotation-command').textContent='node collaboration/tests/rotate.mjs DIR_KITS '+epoch
-  el('rotation-deliver').textContent='Après confirmation, remettez séparément à chaque membre restant son seul fichier. Remplacez device par son identifiant.'
-  el('rotation-path').textContent='DIR_KITS/device-'+(epoch+1)+'.json'
+  el('rotation-deliver').textContent='Après confirmation, remettez séparément à chaque membre restant ses kits pour les quatre documents. Remplacez device par son identifiant.'
+  el('rotation-path').textContent=[1,2,3,4].map(n=>'DIR_KITS/'+kitName(n,'device',epoch+1)).join(' · ')
 }
 function setupRoster(s,context,token,authors) {
   const directory=new Map(authors)
@@ -910,7 +929,7 @@ el('roster-revoke').onclick=()=> {
 // Keep the kit in this page. Only the signed challenge goes to the relay.
 async function authenticate(s,data){
   const {signal}=s.controller
-  status('Kit de '+data.device+' prêt. Connectez-vous dans la fenêtre de test.')
+  status('Document '+data.documentSlot+' · Kit de '+data.device+' prêt. Connectez-vous dans la fenêtre de test.')
   login.hidden=false
   login.focus()
   const popup=await new Promise((resolve,reject)=>{
@@ -968,11 +987,13 @@ async function authenticate(s,data){
     }
     popup.close()
     const {org,space,doc,device}=data
-    const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.privateKey)
+    const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.loginPrivateKey)
     const started=performance.now()
-    const {token,role,expiresAt,epoch}=await submit('finish',{org,space,doc,device,challenge,signature})
+    const {token,role,expiresAt,epoch,documentSlot}=await submit('finish',{org,space,doc,device,challenge,signature})
     check(hex(token))
     s.token=token
+    // close() also revokes the returned session when the registered slot differs.
+    check(documentSlot===data.documentSlot && documentSlot===Number(slot.value))
     if (epoch!==data.epoch) throw Object.assign(Error('Kit périmé'),{status:409})
     check(role===data.role && Number.isSafeInteger(expiresAt))
     s.expiresAt=expiresAt
@@ -991,7 +1012,7 @@ kit.onchange = async () => {
   inviteStatus('accept-status','')
   const file=kit.files[0]
   kit.value=''
-  kit.disabled=true
+  slot.disabled=kit.disabled=true
   const s=active={controller:new AbortController(),online:true,dirty:false,lastSnapshot:0,attempted:0}
   el('close').hidden=false
   status('Ouverture de la note…')
@@ -999,8 +1020,17 @@ kit.onchange = async () => {
     const data=await parse(file)
     if (active!==s) return
     if(axum){
+      if(data.documentSlot!==Number(slot.value)){
+        close()
+        return status('Ce kit ne correspond pas au document choisi.',true)
+      }
       data.token=await authenticate(s,data)
       if (active!==s) return
+    }
+    if(axum){
+      el('current-document').textContent='Document '+data.documentSlot
+      el('current-document').hidden=false
+      delete data.loginPrivateKey
     }
     const {org,space,doc,device,epoch,role,token}=data
     s.directory=data.directory
