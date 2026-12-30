@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {startRelay} from './relay.mjs'
 import {openStore} from './store.mjs'
-import {signAcceptance,signMessage} from './signatures.mjs'
+import {signAcceptance,signMessage,signSnapshot} from './signatures.mjs'
 import {seal} from '../../portable/crypto.js'
 
 const scope={org:'lab',space:'espace',doc:'doc'}
@@ -307,4 +307,53 @@ test('Rotation sélective locale après retrait unique, annuaire restreint et qu
   store.reconcileRestore()
   assert.throws(()=>store.roster(admin.token,ctx),{status:409})
   assert.throws(()=>store.rotateLocal(admin.token,ctx),{status:409})
+})
+
+test('Registre sélectif persistant, invitation après rotation et instantané d’un éditeur invité',async t=>{
+  const {browserState}=await import('./browser-state.mjs')
+  const parent=await mkdtemp(join(tmpdir(),'team-members-'))
+  const directory=join(parent,'state')
+  const base={org:'atelier',space:'essai',doc:random()}
+  const seeds=['admin','alice','bob','reader','commenter'].map(device=>{
+    const {privateKey,...seed}=user(['alice','bob'].includes(device)?'editor':device)
+    return {...seed,...base,device}
+  })
+  const guest={...user('editor'),...base,device:'g_aaaaaaaaaaaaaaaa'}
+  const member={device:guest.device,role:guest.role,subject:'Membre-01',publicKey:guest.publicKey}
+  const members=[member,{...member,device:'g_0000000000000000',role:'reader',subject:'Membre-02',publicKey:user('reader').publicKey}]
+  let store
+  t.after(async()=>{store?.close();await rm(parent,{recursive:true,force:true})})
+  function open(create=false){
+    store?.close()
+    const state=browserState(create ? {directory,create,port:17333,selective:true,members} : {directory,create})
+    store=openStore(state.path,state)
+    if(create) for(const row of seeds) store.seed(row)
+    state.ready()
+    assert.deepEqual(state.members,members)
+  }
+  open(true)
+  const token=seeds[0].token
+  const admin={...base,device:'admin',generation:1,epoch:1}
+  store.revoke(token,{...admin,target:'bob'})
+  store.rotateLocal(token,admin)
+  admin.epoch=2
+  const invitation={...admin,inviteId:random(),role:member.role,target:guest.device,subject:member.subject,publicKey:guest.publicKey}
+  for(const invalid of [{target:'guest'},{subject:'Inconnu'},{role:'reader'},{publicKey:members[1].publicKey}]){
+    assert.throws(()=>store.invite(token,{...invitation,...invalid}),{status:403})
+  }
+  store.invite(token,invitation)
+  open()
+  const body={...admin,device:guest.device,subject:member.subject,inviteId:invitation.inviteId}
+  store.accept(guest.token,{...body,proof:signAcceptance(body,guest.token,guest.privateKey)})
+  const query={...admin,device:guest.device,channel:'text'}
+  const update={...await message(guest),...query}
+  store.append(guest.token,{...update,signature:signMessage(update,guest.privateKey)})
+  const snapshot={...query,v:1,frontier:1,cipher:randomBytes(50).toString('base64')}
+  store.snapshot(guest.token,{...snapshot,signature:signSnapshot(snapshot,guest.privateKey)})
+  open()
+  assert.equal(store.latest(guest.token,query).snapshot.device,guest.device)
+  store.revoke(token,{...admin,target:guest.device})
+  store.rotateLocal(token,admin)
+  open()
+  assert.throws(()=>store.invite(token,{...invitation,epoch:3,inviteId:random()}),{status:409})
 })

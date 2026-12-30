@@ -1,7 +1,7 @@
 // Persistent, synthetic browser laboratory only. The relay keeps digests,
 // public keys and signed ciphertext. Checksums detect accidental corruption,
 // not a malicious database rewrite or a rollback to a complete older image.
-import {createHash} from 'node:crypto'
+import {createHash,createPublicKey} from 'node:crypto'
 import {closeSync,constants,lstatSync,mkdirSync,openSync,readdirSync,realpathSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -57,11 +57,38 @@ function selectiveMode(db){
   return true
 }
 
+function validateMembers(rows,existing=[]){
+  check(Array.isArray(rows) && rows.length>=1 && rows.length<=8)
+  const ids=new Set(),subjects=new Set(),keys=new Set(existing)
+  return Object.freeze(rows.map(row=>{
+    check(row && Object.keys(row).sort().join(',')==='device,publicKey,role,subject')
+    const {device,role,subject,publicKey}=row
+    check(typeof device==='string' && /^g_[a-f0-9]{16}$/.test(device) && !ids.has(device))
+    check(typeof subject==='string' && /^[A-Za-z0-9_-]{1,48}$/.test(subject) && !subjects.has(subject))
+    check(['editor','reader','commenter'].includes(role))
+    check(typeof publicKey==='string' && publicKey.length<512 &&
+      publicKey.startsWith('-----BEGIN PUBLIC KEY-----') && !keys.has(publicKey))
+    const key=createPublicKey(publicKey)
+    check(key.asymmetricKeyType==='ed25519' && key.export({type:'spki',format:'pem'})===publicKey)
+    ids.add(device)
+    subjects.add(subject)
+    keys.add(publicKey)
+    return Object.freeze({device,role,subject,publicKey})
+  }))
+}
+
+function registry(db){
+  if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='member_registry'").get()) return
+  return db.prepare('SELECT device,role,subject,publicKey FROM member_registry ORDER BY rowid LIMIT 9').all()
+}
+
 function fingerprint(db,port){
   const hash=createHash('sha256')
   const add=value=>hash.update(JSON.stringify(value))
   add(['team-browser-v1',port])
   if(selectiveMode(db)) add(['selective',1])
+  const rows=registry(db)
+  if(rows) add(['members',rows])
   for(const sql of [
     'SELECT type,name,sql FROM sqlite_schema ORDER BY name',
     'SELECT * FROM quarantine',
@@ -76,34 +103,39 @@ function fingerprint(db,port){
   return hash.digest('hex')
 }
 
-function validate(db,port){
+function validate(db,port,members){
   const integrity=db.prepare('PRAGMA integrity_check').all()
   check(integrity.length===1 && integrity[0].integrity_check==='ok')
   check(!db.prepare('PRAGMA foreign_key_check').get())
   const docs=db.prepare('SELECT * FROM documents LIMIT 2').all()
   check(docs.length===1 && docs[0].generation===1 && /^[a-f0-9]{64}$/.test(docs[0].doc))
-  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 7').all()
+  const devices=db.prepare('SELECT device,publicKey,role,length(digest) AS len FROM devices ORDER BY device LIMIT 14').all()
   const comments=devices.length>=5
   const roles=new Map([['admin','admin'],['alice','editor'],['bob','editor'],['reader','reader']])
   if(comments) roles.set('commenter','commenter')
-  if(devices.length===6) roles.set('guest','commenter')
-  check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
+  if(!members && devices.length===6) roles.set('guest','commenter')
+  if(members) check(comments && selectiveMode(db))
   const keys=new Map(devices.map(row=>[row.device,row.publicKey]))
-  const subject=createHash('sha256').update('Camille-test').digest()
   const invitations=db.prepare('SELECT * FROM invitations LIMIT 129').all()
   check(invitations.length<=128)
-  let accepted=false
+  const accepted=new Set()
   for(const row of invitations){
-    check(comments && row.author==='admin' && row.target==='guest' && row.role==='commenter' &&
-      row.epoch===1 && row.generation===1 && row.digest.length===32 && subject.equals(row.subject) &&
+    const member=members ? members.find(item=>item.device===row.target) :
+      {device:'guest',role:'commenter',subject:'Camille-test'}
+    check(member && comments && row.author==='admin' && row.target===member.device && row.role===member.role &&
+      row.epoch>=1 && row.epoch<=(members?docs[0].epoch:1) && row.generation===1 && row.digest.length===32 &&
+      createHash('sha256').update(member.subject).digest().equals(row.subject) &&
       Number.isSafeInteger(row.expires) && row.expires>0)
-    if(keys.has('guest')) check(!row.active)
+    if(members) check(member.publicKey===row.publicKey)
+    if(keys.has(row.target)) check(!row.active)
     if(row.accepted){
-      check(!accepted && row.publicKey===keys.get('guest'))
-      accepted=true
+      check(!accepted.has(row.target) && row.publicKey===keys.get(row.target))
+      accepted.add(row.target)
+      roles.set(row.target,row.role)
     }
   }
-  check(!keys.has('guest') || accepted)
+  check(!keys.has('guest') || accepted.has('guest'))
+  check(devices.length===roles.size && devices.every(({device,role,len})=>len===32 && roles.get(device)===role))
   const cursors=new Map()
   for(const row of db.prepare('SELECT * FROM messages ORDER BY channel,seq').iterate()){
     const role=roles.get(row.device)
@@ -117,7 +149,7 @@ function validate(db,port){
     for(const row of db.prepare('SELECT * FROM snapshots').iterate()){
       check(row.channel==='text' && row.v===1 && row.epoch>=1 && row.epoch<=docs[0].epoch &&
         row.frontier>0 && row.frontier<=cursors.get('text') && row.cipher.length<=900000 &&
-        ['admin','alice','bob'].includes(row.device) && verifySnapshot(row,keys.get(row.device)))
+        ['admin','editor'].includes(roles.get(row.device)) && verifySnapshot(row,keys.get(row.device)))
     }
   }
   const metadata=db.prepare('SELECT * FROM browser_state LIMIT 2').all()
@@ -134,9 +166,13 @@ function quota(db){
 
 // These hooks run inside openStore's exclusive connection. A mutation and its
 // integrity receipt commit in the same transaction as the relay's validation.
-export function browserState({directory,create,port,selective=false}){
+export function browserState({directory,create,port,selective=false,members}){
   check(typeof selective==='boolean' && (!selective || create))
   check(typeof create==='boolean' && (create?validPort(port):port===undefined))
+  if(members!==undefined){
+    check(create && selective)
+    members=validateMembers(members)
+  }
   const path=prepareFile(directory,create)
   let db,comments=false,initialized=false
   function changed(){
@@ -146,6 +182,7 @@ export function browserState({directory,create,port,selective=false}){
   }
   return {
     path,resume:!create,get port(){return port},get comments(){return comments},get selective(){return initialized && selective},
+    get members(){return initialized?members:undefined},
     prepare(connection){
       db=connection
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT')
@@ -154,13 +191,20 @@ export function browserState({directory,create,port,selective=false}){
       if(create){
         db.exec('BEGIN EXCLUSIVE; CREATE TABLE browser_state(port INTEGER PRIMARY KEY,checksum TEXT NOT NULL) STRICT')
         if(selective) db.exec('CREATE TABLE selective_mode(enabled INTEGER PRIMARY KEY CHECK(enabled=1)) STRICT; INSERT INTO selective_mode VALUES(1)')
+        if(members){
+          db.exec('CREATE TABLE member_registry(device TEXT PRIMARY KEY,role TEXT NOT NULL,subject TEXT NOT NULL UNIQUE,publicKey TEXT NOT NULL UNIQUE) STRICT')
+          const insert=db.prepare('INSERT INTO member_registry VALUES(?,?,?,?)')
+          for(const row of members) insert.run(row.device,row.role,row.subject,row.publicKey)
+        }
         db.prepare('INSERT INTO browser_state VALUES(?,?)').run(port,fingerprint(db,port))
         db.exec('COMMIT')
       }else{
         port=db.prepare('SELECT port FROM browser_state').get()?.port
       }
       quota(db)
-      comments=validate(db,port)
+      const rows=registry(db)
+      if(rows) members=validateMembers(rows,db.prepare("SELECT publicKey FROM devices WHERE device NOT GLOB 'g_*'").all().map(r=>r.publicKey))
+      comments=validate(db,port,members)
       selective=selectiveMode(db)
       initialized=true
     },

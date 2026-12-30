@@ -366,6 +366,12 @@ export function openStore(path,persistence){
       return {epoch:epoch+1,blocked:false}
     })
   }
+  function checkRegistry(device,role,subject,publicKey){
+    if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='member_registry'").get()) return
+    const entry=db.prepare('SELECT * FROM member_registry WHERE device=?').get(device)
+    check(entry && entry.role===role && entry.subject===subject && entry.publicKey===publicKey,403)
+  }
+
   function invite(token,body){
     envelope(body,'target','subject','role','publicKey','inviteId')
     return authorized(token,body,(keys,admin)=>{
@@ -375,6 +381,7 @@ export function openStore(path,persistence){
       id(target)
       check(roles.includes(role))
       check(role!=='admin',403)
+      checkRegistry(target,role,body.subject,body.publicKey)
       const issued=db.prepare(`SELECT count(*) AS n FROM invitations WHERE ${where} AND generation=?`)
         .get(...keys,generation)
       check(issued.n<128,507)
@@ -425,6 +432,7 @@ export function openStore(path,persistence){
           AND a.device=i.author AND a.revoked=0 AND a.role='admin'`)
         .get(...keys,hash,device,subjectHash(body.subject),epoch,generation)
       check(invitation && invitation.role!=='admin' && invitation.expires>Date.now(),403)
+      checkRegistry(device,invitation.role,body.subject,invitation.publicKey)
       const tokenHash=digest(token)
       verified(()=>verifyAcceptance(body,token,invitation.publicKey))
       const result=db.prepare(`INSERT OR IGNORE INTO devices
