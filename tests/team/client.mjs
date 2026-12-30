@@ -1,4 +1,4 @@
-import {signMessage,verifyMessage} from './signatures.mjs'
+import {signMessage,verifyMessage,base64,decode64} from './web-signatures.mjs'
 import * as Y from 'yjs'
 import {seal,unseal,randomId} from '../../portable/crypto.js'
 
@@ -24,6 +24,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
   // each keystroke. A failed staging attempt invalidates only the mirror.
   let trial = new Y.Doc()
   function receive(update) {
+    active()
     Y.applyUpdate(state,update)
     if (trial) Y.applyUpdate(trial,update)
   }
@@ -43,9 +44,9 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       message.epoch <= epoch && ring.has(message.epoch) &&
       typeof message.operation === 'string' && /^[a-f0-9]{64}$/.test(message.operation))
     check(typeof message.cipher === 'string' && message.cipher.length <= 900000)
-    check(verifyMessage(message,trusted.get(message.device)))
-    const bytes = Buffer.from(message.cipher,'base64')
-    check(bytes.toString('base64') === message.cipher)
+    check(await verifyMessage(message,trusted.get(message.device)))
+    active()
+    const bytes = decode64(message.cipher)
     const update = await unseal(ring.get(message.epoch),bytes,context(message))
     active()
     const {structs,ds} = Y.decodeUpdate(update)
@@ -61,7 +62,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(Number.isSafeInteger(index) && index >= 0 && index <= text.length &&
         Number.isSafeInteger(length) && length >= 0 && index+length <= text.length &&
         typeof value === 'string' && (length > 0 || value.length > 0) && value.isWellFormed() &&
-        Buffer.byteLength(value) <= 640*1024)
+        new TextEncoder().encode(value).length <= 640*1024)
       check(!(index && index < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index])))
       check(!(index+length < text.length && /[\uDC00-\uDFFF]/.test(text.toString()[index+length])))
       const message = {...scope,device,epoch,operation:randomId(),v:1}
@@ -84,9 +85,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const cipher = await seal(ring.get(message.epoch),update,context(message))
         active()
         check(cipher.length <= 675000)
-        message.cipher = Buffer.from(cipher).toString('base64')
-        message.signature = signMessage(message,privateKey)
-        check(verifyMessage(message,trusted.get(device)))
+        message.cipher = base64(cipher)
+        message.signature = await signMessage(message,privateKey)
+        active()
+        check(await verifyMessage(message,trusted.get(device)))
+        active()
         outbox.set(message.operation,Object.freeze(message))
         Y.applyUpdate(state,update)
       } catch (error) {
@@ -99,7 +102,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
 
   function sync() {
     return serialize(async () => {
-      for (const [id,message] of outbox) {
+      for (const [id,queued] of outbox) {
+        const message = {...queued}
         check(id === message.operation && message.device === device)
         const update = await decrypt(message)
         receive(update)
@@ -113,7 +117,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
         const {messages} = await request('pull',token,{...scope,device,epoch,after})
         active()
         check(Array.isArray(messages) && messages.length <= 128)
-        for (const message of messages) {
+        for (const entry of messages) {
+          const message = {...entry}
           const id = JSON.stringify([message.epoch,message.device,message.operation])
           check(message.seq === after+1 && !seen.has(id))
           const update = await decrypt(message)
