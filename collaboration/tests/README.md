@@ -19,3 +19,9 @@ Le scénario de contention bloque une lecture autorisée sur la ligne de l’esp
 [oidc.mjs](oidc.mjs) lance un fournisseur synthétique et un relais sur la boucle locale. Chromium suit le parcours avec PKCE S256 et attestation MFA simulée. La preuve de possession de la clé de l’appareil permet une lecture autorisée. Un autre profil, une autre clé, une autre organisation ou un défi déjà consommé doivent échouer. Le retrait du membre bloque la finalisation en attente ainsi que la lecture avec la session existante.
 
 Lancer la [recette complète](../README.md#validation-locale) avec les seules données éphémères du banc. Ne pas activer de traces réseau ni enregistrer les réponses du fournisseur.
+
+## Instantanés après redémarrage
+
+Les clients de [la recette HTTP](http.mjs) signent et chiffrent des instantanés de texte et de document riche. Deux auteurs concurrents doivent produire un seul gagnant. Le test refuse les signatures modifiées, les frontières en retard ou en avance, les rôles non autorisés, les générations ou époques périmées et les formats PDF et projet.
+
+Après redémarrage de PostgreSQL et du relais, des clients vierges vérifient le préfixe complet depuis zéro puis relisent la suite à partir de la frontière. Le retrait de l’auteur masque son instantané. Un lecteur autorisé peut toujours relire le journal complet.
