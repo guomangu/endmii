@@ -1,0 +1,40 @@
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#f2f5ef;color:#173934;font:16px/1.55 system-ui,sans-serif}
+header,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+header{padding:14px 4vw;background:white;border-bottom:1px solid #dce4db}
+strong{letter-spacing:-1px;font-size:22px}
+small{padding:3px 10px;border-radius:16px;background:#dcf0d6}
+#lock{margin-left:auto}
+main{width:min(1260px,94%);margin:22px auto}
+form,aside,section{background:white;border:1px solid #dce4db;padding:clamp(16px,3vw,32px);border-radius:18px}
+form{max-width:480px;margin:8vh auto 0;box-shadow:0 18px 60px #193b300b}
+h1,h2{margin:0;letter-spacing:-.04em;line-height:1.2}
+p,label{font-size:15px;color:#45605b;overflow-wrap:anywhere}
+label{font-weight:600}
+button,input,textarea,select{font:inherit;color:inherit;background:white;border:1px solid #afc1b7;border-radius:10px;padding:10px 12px;max-width:100%}
+button{cursor:pointer;font-size:14px;font-weight:600}
+input,textarea,form button,nav button{width:100%;display:block;margin-top:8px;font-size:16px}
+form button,.actions{margin-top:16px}
+textarea{resize:vertical;height:38vh;min-height:175px;background:#fcfdfb;font-weight:400}
+#remote{background:#fdf6e9}
+button:hover,button[aria-current=true]{background:#e5f4dc}
+.primary{color:white;background:#126151;border-color:#126151}
+.primary:hover{background:#084738}
+:focus-visible{outline:3px solid #b87300;outline-offset:2px}
+#status{text-align:center;min-height:1.55em}
+#status[data-error=true]{color:#982e16;font-weight:600}
+#workspace{display:grid;grid-template-columns:265px minmax(0,1fr);gap:18px;align-items:start}
+aside{padding:20px}
+aside button{flex-grow:1}
+nav{margin-top:16px;max-height:55vh;overflow:auto;padding:5px}
+nav button{text-align:left;overflow-wrap:anywhere;border-color:transparent}
+#columns{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#columns.comparing{grid-template-columns:repeat(2,minmax(0,1fr))}
+#choices,#versions{border-top:1px solid #dce4db;margin-top:18px;padding-top:12px}
+@media(max-width:840px){
+  #workspace,#columns.comparing{grid-template-columns:1fr}
+  nav{max-height:145px}
+  textarea{height:28vh}
+  .actions>*{flex-grow:1}
+}
