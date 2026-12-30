@@ -1,3 +1,4 @@
+import {checkTaskLink,validateTaskLink} from './task-link.js'
 // For the isolated loopback lab only. Sign against the synthetic host, keeping
 // Chromium's ordinary CORS preflights and response header filtering in place.
 import {createKeys,unlockKeys} from '../crypto.js'
@@ -42,7 +43,7 @@ function attach(baseUrl){
   }
 }
 
-export async function connect(password,signal){
+export async function connect(password,signal,link=null){
   check(loopback(location.origin) && signal instanceof AbortSignal)
   const controller=new AbortController()
   let docs,drafts,detach,archiveContext
@@ -57,6 +58,19 @@ export async function connect(password,signal){
   function guard(){
     signal.throwIfAborted()
     controller.signal.throwIfAborted()
+  }
+  async function published(id,revision){
+    guard()
+    const history=await docs.history(id)
+    guard()
+    check(history.includes(revision))
+    const doc=await docs.read(id,revision)
+    guard()
+    const head=await docs.read(id)
+    guard()
+    check(head.revision===history[0] && !head.deleted && doc.revision===revision &&
+      !doc.deleted && doc.id===id && ['txt','md','rich'].includes(doc.format))
+    return doc
   }
   async function transfer(id,revision,candidate){
     guard()
@@ -104,9 +118,11 @@ export async function connect(password,signal){
       typeof space==='string' && /^[a-f0-9]{64}$/.test(space) &&
       typeof prefix==='string' && /^guuu\/v2\/[a-f0-9]{64}\/$/.test(prefix))
     const scope='GUUU-document-sync-v1|'+prefix+space
+    if(link!==null) check(checkTaskLink(link).space===space)
     let wrapped=await envelope()
     guard()
     if(!wrapped){
+      check(link===null)
       const created=await createKeys(password,scope)
       guard()
       const result=await request('/envelope',{method:'PUT',body:created.envelope,
@@ -121,17 +137,32 @@ export async function connect(password,signal){
     const key=await unlockKeys(wrapped,password,scope)
     guard()
     password=null
+    if(link!==null) checkTaskLink(link)
     detach=attach(baseUrl)
     const store=await qualifyDocumentStore({config,prefix,space,signal:controller.signal})
     guard()
     docs=openDocuments({key,space,store})
+    if(link!==null){
+      const {id,revision}=checkTaskLink(link)
+      const linked=await published(id,revision)
+      guard()
+      checkTaskLink(link)
+      lock()
+      return {linked}
+    }
+    async function taskLink(id,revision){
+      const result=validateTaskLink({space,id,revision})
+      await published(id,revision)
+      guard()
+      return result
+    }
     const opened=await openDrafts({key,space,signal:controller.signal})
     // An abort during IndexedDB initialization may already have run lock().
     if(controller.signal.aborted) opened.close()
     guard()
     drafts=opened
     archiveContext={space,key,wrapped,scope,store,drafts,guard}
-    return {...docs,drafts,lock,backup,transfer,importTeamRich}
+    return {...docs,drafts,lock,backup,transfer,importTeamRich,taskLink}
   }catch(error){
     lock()
     throw error
