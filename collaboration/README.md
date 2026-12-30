@@ -1,6 +1,6 @@
 # Journal PostgreSQL et relais Axum expérimental
 
-Cette bibliothèque Rust autonome conserve les messages chiffrés de l’équipe, du texte simple aux projets. La recette relie le [client portable](../portable/team/README.md) au [relais HTTP local](src/README.md) sur un port aléatoire de la boucle locale. Les [formats v1 à v11](src/README.md#formats-et-transitions) couvrent les notes, les documents riches Yjs, les annotations PDF et les projets. Ce pilote reste séparé de la passerelle, du pilote SQLite et du ZIP RC58.
+Cette bibliothèque Rust autonome conserve les messages chiffrés de l’équipe, du texte simple aux projets. La recette relie le [client portable](../portable/team/README.md) au [relais HTTP local](src/README.md) sur un port aléatoire de la boucle locale. Les [formats v1 à v11](src/README.md#formats-et-transitions) couvrent les notes, les documents riches Yjs, les annotations PDF et les projets. La [présence éphémère](src/README.md#présence-éphémère) partage les curseurs à la demande entre appareils autorisés. Elle exige des horloges synchronisées et une seule instance du relais. Ce pilote reste séparé de la passerelle, du pilote SQLite et du ZIP RC58.
 
 ## Validation locale
 
