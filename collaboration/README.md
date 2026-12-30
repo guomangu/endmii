@@ -24,7 +24,7 @@ Après installation des dépendances ci-dessus, exécuter `bash collaboration/ch
 2. Ouvrir la même adresse dans un second profil et répéter avec `bob-1.json` et **bob**. Choisir ensemble l’un des formats ci-dessous et modifier le contenu depuis les deux fenêtres. Pour vérifier la lecture seule, utiliser `reader-1.json` et **reader**.
 3. Cliquer sur **Fermer la session** avant de changer de kit. Vérifier la confirmation de déconnexion distante. La reconnexion nécessite une nouvelle authentification. Pour arrêter les deux serveurs et supprimer le cluster et les kits, appuyer sur Entrée dans le terminal. Ne conserver aucune donnée utile dans cet essai.
 
-Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Les invitations, le transfert de notes personnelles et les annotations PDF restent indisponibles sur cet écran. Le parcours SQLite reste disponible séparément.
+Le [client Équipe](../portable/team/README.md) utilise ici Axum et PostgreSQL. Les kits contiennent les clés de test sans jeton de session. Ils restent hors des fichiers servis. La file locale peut garder des opérations chiffrées dans IndexedDB. Le cache de preuve accélérée est désactivé pour éviter de conserver une clé locale. Les invitations et le transfert de notes personnelles restent indisponibles sur cet écran. Le parcours SQLite reste disponible séparément.
 
 ### Choisir le format
 
@@ -32,9 +32,16 @@ Chaque lancement manuel crée un seul document vierge dans l’espace `essai`. L
 
 - **Texte** — écrire directement dans la note.
 - **Document riche** — cliquer sur **Créer un document riche sur cette note vierge**, ajouter un paragraphe puis le modifier à deux. Attendre la synchronisation et comparer les contenus.
+- **Annotations PDF** — choisir **Partager des annotations PDF**, charger un fichier fictif local puis confirmer sa révision. Chaque profil doit ouvrir séparément le même fichier. Voir le [contrôle de révision](#annotations-pdf).
 - **Projet** — ouvrir **Créer un projet partagé**, le nommer et confirmer. Créer une tâche attribuée à Alice avec une échéance. Dans son profil, retrouver la même tâche dans Mes tâches, le tableau et l’agenda. Essayer la discussion et créer un événement. En cas de conflit sur une fiche, vérifier les changements distants avant de reprendre la saisie.
 
 Pour contrôler les droits ou retirer un appareil, utiliser le profil d’administration de l’espace `essai`. La session expire après cinq minutes quel que soit le format.
+
+### Annotations PDF
+
+Utiliser un PDF de 8 Mio et 20 pages au maximum. Dans deux profils éditeurs, ajouter une note, surligner un rectangle et dessiner un trait. Vérifier leur apparition dans les deux fenêtres. Fermer la session, se reconnecter puis choisir une autre version du PDF. Le lecteur refuse de superposer les annotations si l’empreinte ou la géométrie des pages diffère. Verrouiller le lecteur et rouvrir l’original pour retrouver la couche partagée. Le profil lecteur peut la consulter sans écrire.
+
+Le [lecteur isolé](src/README.md) charge sa logique et ses styles dans une seule iframe, sans requête de contenu. Le PDF reste sur chaque appareil. Le journal contient les données de référence et les annotations chiffrées, avec un maximum de 100 contributions. Le relais peut observer le rythme des échanges et la taille des messages. La copie annotée téléchargée est un PDF **en clair**, composé d’images de pages. Elle ne remplace pas l’original et ne conserve ni son texte sélectionnable ni ses signatures. Une fermeture de session ne supprime pas les fichiers déjà téléchargés.
 
 ### Retrait et rotation
 
