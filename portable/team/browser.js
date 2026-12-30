@@ -372,7 +372,7 @@ function renderTransfer(s) {
     transferStatus('')
   }
   el('transfer').hidden=!available && !s.transfer
-  el('transfer-preview').disabled=!available || !s.online || s.running || !!s.transfer
+  el('transfer-preview').disabled=!available || !s.online || !!s.transfer
   el('transfer-fields').inert=!!s.transfer
   el('transfer-confirm').disabled=!s.transfer?.preview || s.transfer.sending
   el('transfer-cancel').disabled=!!s.transfer?.sending
@@ -386,7 +386,7 @@ el('transfer-cancel').onclick=()=>{
 }
 el('transfer-preview').onclick=async()=>{
   const s=active
-  if (!blank(s) || !s.online || s.running || s.transfer) return
+  if (axum || !blank(s) || !s.online || s.initializing || s.transfer) return
   const file=el('transfer-file').files[0]
   const password=el('transfer-password').value
   el('transfer-password').value=''
@@ -394,6 +394,18 @@ el('transfer-preview').onclick=async()=>{
     return transferStatus('Choisissez un fichier .guuu de 512 Kio maximum.',true)
   const transfer=s.transfer={}
   render(s)
+  // Disabling between pointerdown and click loses the request. Reserve the
+  // transfer instead, then recheck the destination after the in-flight poll.
+  if (s.running) {
+    transferStatus('Vérification de la note…')
+    await s.running
+    if (active!==s || transfer!==s.transfer) return
+    if (!blank(s) || !s.online || s.initializing) {
+      clearTransfer(s)
+      render(s)
+      return transferStatus('Import interrompu. Vérifiez la note et votre accès.',true)
+    }
+  }
   transferStatus('Déchiffrement local…')
   try {
     const bytes=new Uint8Array(await file.arrayBuffer())
@@ -660,10 +672,10 @@ window.addEventListener('online',refreshAfterWake)
 async function tick(s) {
   if (s!==active || expired(s) || s.sending || s.transfer || s.running || s.blocked || s.rotating || s.composing) return
   const generation=s.reminderGeneration, started=Date.now()
-  s.running = true
+  const poll = Promise.withResolvers()
+  s.running = poll.promise
   richControls(s)
   commentControls(s)
-  el('transfer-preview').disabled=true
   el('snapshot').disabled=true
   let staging = false, synced = false
   try {
@@ -691,7 +703,8 @@ async function tick(s) {
     else if (staging) stop(s,'Modification interrompue. Téléchargez votre texte avant de rouvrir le kit.')
     else status('Synchronisation interrompue. Nouvelle tentative automatique.',true)
   } finally {
-    s.running = false
+    s.running = null
+    poll.resolve()
     if (active===s) {
       render(s)
       if(s.projectPanel){
