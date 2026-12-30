@@ -8,7 +8,8 @@ const {chromium}=createRequire(new URL('../../tests/browser/package.json',import
 export async function exercise(url,keys){
   const browser=await chromium.launch()
   const marker='Carnet synthétique 94183',prefix='Première ligne 314 · ',suffix=' · dernière ligne 923'
-  const secrets=[marker,prefix,suffix,'PRIVATE KEY']
+  const offline=' · brouillon isolé 5048'
+  const secrets=[marker,prefix,suffix,offline,'PRIVATE KEY']
   const authors=new Set()
   let phase='initialisation',fault=false
   const path=id=>join(keys,id+'-1.json')
@@ -17,7 +18,7 @@ export async function exercise(url,keys){
     assert(!Object.hasOwn(kit,'token'))
     secrets.push(kit.privateKey,...kit.keys.map(([,key])=>key))
   }
-  async function profile(){
+  async function profile(clock=false){
     const ctx=await browser.newContext()
     ctx.setDefaultTimeout(15000)
     ctx.on('weberror',()=>{fault=true})
@@ -33,6 +34,7 @@ export async function exercise(url,keys){
       }
     })
     const page=await ctx.newPage()
+    if(clock)await page.clock.install()
     await page.goto(url+'/team-axum')
     await page.locator('#kit').waitFor()
     assert(!await page.isVisible('#guest-identity'))
@@ -61,6 +63,9 @@ export async function exercise(url,keys){
   }
   async function lock(page){
     await page.click('#close')
+    await locked(page)
+  }
+  async function locked(page){
     await page.locator('#kit:enabled').waitFor()
     assert(!await page.isVisible('#workspace'))
     assert(!await page.inputValue('#editor'))
@@ -68,7 +73,7 @@ export async function exercise(url,keys){
   }
   const text=(page,value)=>page.waitForFunction(expected=>document.querySelector('#editor').value===expected,value)
   try{
-    const [a,b]=await Promise.all([profile(),profile()])
+    const [a,b]=await Promise.all([profile(),profile(true)])
     phase='annulation'
     const popup=await begin(a,'alice')
     await lock(a)
@@ -88,8 +93,20 @@ export async function exercise(url,keys){
     const merged=prefix+marker+suffix
     await Promise.all([text(a,merged),text(b,merged)])
     assert(authors.has('alice')&&authors.has('bob'))
-    phase='verrouillage'
-    await lock(a)
+    phase='verrouillage avant accusé'
+    const gate=Promise.withResolvers()
+    await a.context().route(url+'/logout',async route=>{
+      await gate.promise
+      await route.continue()
+    },{times:1})
+    const sent=a.waitForRequest(r=>r.url()===url+'/logout' && r.method()==='POST')
+    try{
+      await lock(a)
+      await sent
+      assert.match(await a.innerText('#status'),/Déconnexion distante en attente/)
+    }finally{gate.resolve()}
+    assert.equal((await (await sent).response()).status(),204)
+    await a.locator('#status',{hasText:'Déconnexion confirmée.'}).waitFor()
     await login(a,'alice')
     await text(a,merged)
     const extra=await profile()
@@ -99,8 +116,32 @@ export async function exercise(url,keys){
     await lock(extra)
     await login(extra,'admin')
     await text(extra,merged)
+    phase='fermeture sans réseau'
+    await extra.context().setOffline(true)
+    await lock(extra)
+    await extra.locator('#status',{hasText:'Déconnexion distante non confirmée.'}).waitFor()
+    phase='expiration hors ligne après veille'
+    await b.click('#toggle')
+    await b.context().setOffline(true)
+    const draft=merged+offline
+    await b.fill('#editor',draft)
+    await b.locator('#pending[data-durable="true"]').waitFor({state:'attached'})
+    await b.clock.fastForward(301000)
+    await locked(b)
+    await b.locator('#status',{hasText:'Session expirée. Reconnectez-vous.'}).waitFor()
+    await b.locator('#status',{hasText:'Déconnexion distante non confirmée.'}).waitFor()
+    await b.clock.setSystemTime(new Date())
+    await b.context().setOffline(false)
+    await b.reload()
+    await login(b,'bob')
+    phase='reprise de la file chiffrée'
+    await Promise.all([text(a,draft),text(b,draft)])
+    phase='retour historique'
+    await a.goto('about:blank')
+    await a.goBack()
+    await locked(a)
     assert(!fault)
-    console.log('Chromium Axum · connexion visible, annulation, refus, concurrence, reconnexion et rôles vérifiés')
+    console.log('Chromium Axum · connexion visible, annulation, refus, concurrence, rôles, déconnexion, expiration, reprise et historique vérifiés')
   }catch(error){
     const line=error.stack?.match(/editor-flow\.mjs:(\d+)/)?.[1]
     throw Error('Échec éditeur Axum ('+phase+', ligne '+(line??'?')+')')
