@@ -1,4 +1,6 @@
-// GUUU rich document v1. Each revision is one bounded UTF-8 JSON document.
+// GUUU rich document v1/v2. Each revision is one bounded UTF-8 JSON document.
+import {validateImage} from './rich-image.js'
+
 const limit=2*1024*1024
 const encoder=new TextEncoder()
 
@@ -21,6 +23,17 @@ function bounded(text){
   return text
 }
 
+export function safeLink(url){
+  check(typeof url==='string' && url.length<=2048 && url.isWellFormed() &&
+    /^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(url) && !/[\s\\\p{Cc}\p{Cf}]/u.test(url))
+  // URL silently strips certain control characters and empty credentials.
+  check(!/[\p{Cc}\p{Cf}]/u.test(decodeURIComponent(url)))
+  const parsed=new URL(url)
+  check(parsed.protocol==='https:' && parsed.hostname && !parsed.username && !parsed.password &&
+    parsed.href.length<=2048)
+  return parsed.href
+}
+
 function validate(doc){
   let remaining=limit
   function text(value,max){
@@ -29,16 +42,29 @@ function validate(doc){
     remaining-=value.length
   }
   fields(doc,['v','title','blocks','comments'])
-  check(doc.v===1)
+  check(doc.v===1 || doc.v===2)
   text(doc.title,512)
   list(doc.blocks,0,1024)
   list(doc.comments,0,1024)
   const blocks=new Set(), comments=new Set()
-  let cells=0
+  let cells=0, images=0
   for(const block of doc.blocks){
     check(block && typeof block==='object')
     identifier(block.id,blocks)
     switch(block.type){
+      case 'link':
+        fields(block,['id','type','label','url'])
+        text(block.label,512)
+        text(block.url,2048)
+        check(doc.v===2 && block.label.trim() && safeLink(block.url)===block.url)
+        break
+      case 'image':
+        fields(block,['id','type','alt','data','width','height'])
+        text(block.alt,512)
+        check(doc.v===2 && block.alt.trim() && ++images<=8)
+        text(block.data,4*Math.ceil(1024*1024/3))
+        validateImage({data:block.data,width:block.width,height:block.height})
+        break
       case 'heading':
       case 'paragraph':
         fields(block,['id','type','text'])
@@ -77,7 +103,7 @@ export function createRich(title='Document'){
 
 export function parseRich(source){
   const doc=validate(JSON.parse(bounded(source)))
-  // JSON.parse keeps only the last duplicate key. Each v1 child has three fields.
+  // JSON.parse keeps only the last duplicate key.
   // Count separators outside JSON strings, including when key names use escapes.
   let quoted=false, count=0
   for(let i=0;i<source.length;i++){
@@ -85,7 +111,7 @@ export function parseRich(source){
     else if(source[i]==='"') quoted=!quoted
     else if(!quoted && source[i]===':') count++
   }
-  check(count===4+3*(doc.blocks.length+doc.comments.length))
+  check(count===4+3*doc.comments.length+doc.blocks.reduce((n,b)=>n+Object.keys(b).length,0))
   return doc
 }
 
@@ -120,6 +146,9 @@ export function exportHtml(doc){
   const {title,blocks}=parseRich(stringifyRich(doc))
   const body=blocks.map(block=>{
     switch(block.type){
+      case 'link': return '<p>'+content(block.label)+' — <code>'+escape(block.url)+'</code></p>'
+      case 'image': return '<img src="data:image/png;base64,'+block.data+'" alt="'+escape(block.alt)+
+        '" width="'+block.width+'" height="'+block.height+'">'
       case 'heading': return '<h2>'+content(block.text)+'</h2>'
       case 'paragraph': return '<p>'+content(block.text)+'</p>'
       case 'list': return '<ul>'+block.items.map(item=>'<li>'+content(item)+'</li>').join('')+'</ul>'
@@ -128,6 +157,6 @@ export function exportHtml(doc){
     }
   })
   return ['<!doctype html>','<html lang="fr"><head><meta charset="utf-8">',
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'">',
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '+(doc.v===2?'img-src data:; ':'')+'base-uri \'none\'; form-action \'none\'">',
     '<title>'+escape(title)+'</title></head><body>','<h1>'+content(title)+'</h1>',...body,'</body></html>'].join('\n')
 }
