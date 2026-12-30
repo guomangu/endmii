@@ -89,3 +89,9 @@ Depuis la page de synchronisation ouverte, terminer chaque brouillon du profil e
 4. Ouvrir la note, choisir **Branche** dans **Historique** puis **Restaurer cette version**. La restauration ajoute une version. Utiliser **Exporter le texte** pour récupérer la branche en clair. Conserver la source tant que le contenu n’a pas été vérifié.
 
 Si une interruption laisse des blocs sans manifeste, la sauvegarde les laisse sur le serveur et n’inclut pas ces fragments. Les noms de ces blocs restent dans la comparaison des inventaires, limitée à 73 728 chemins. Les branches complètes d’une note avec tête sont incluses. Si une note possède un manifeste complet sans aucune tête ou si un bloc référencé manque, le format v1 refuse la sauvegarde. Conserver la source et rétablir la publication ou le bloc manquant avant de réessayer.
+
+## Copier une note vers une équipe
+
+Dans le laboratoire de synchronisation, publier le brouillon puis choisir une révision publiée dans l’historique. Saisir un mot de passe distinct de celui du profil, de 12 caractères minimum, et télécharger `copie-equipe.guuu`. Transmettre séparément le fichier et le mot de passe au [pilote équipe](../../tests/team/README.md#initialiser-une-note-vierge). Les deux pilotes peuvent fonctionner successivement.
+
+[Le transfert](team-transfer.js) chiffre sous une clé indépendante le nom, le format TXT ou Markdown, la révision et son texte UTF-8 normalisé en LF sans BOM. Limites de 64 000 unités UTF-16 et 512 Kio par fichier. La source reste intacte. Aucune clé du profil, aucun historique, brouillon ou contenu de branche ne suit la copie. Pour préserver les octets d’origine, utiliser la sauvegarde documentaire.

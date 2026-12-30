@@ -596,3 +596,5 @@ Le [pilote documentaire](documents/README.md) reste isolé des ressources de la 
 Le [test de synchronisation](documents/README.md#synchronisation-s3-simulée) vérifie les versions chiffrées entre deux profils. Le transport partagé de `s3.js` réserve ces écritures à une adresse fictive. Aucun parcours distribué ne les active. Le [laboratoire de comparaison](documents/README.md#comparer-deux-versions-dans-le-navigateur) permet de résoudre les conflits sur des notes de test. Les [brouillons chiffrés](documents/README.md#brouillons-hors-ligne) permettent la reprise dans le même profil. Le [mode persistant](documents/README.md#reprendre-le-serveur-après-arrêt) permet de relancer le serveur de test.
 
 La [sauvegarde indépendante](documents/README.md#sauvegarder-les-notes-synchronisées) permet de récupérer les notes et branches dans Documents après arrêt du laboratoire.
+
+Le [transfert chiffré vers une équipe](documents/README.md#copier-une-note-vers-une-équipe) est réservé aux pilotes locaux.

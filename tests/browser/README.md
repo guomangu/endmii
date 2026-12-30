@@ -211,3 +211,7 @@ Lancer `node tests/browser/team-proof.mjs` avec les dépendances navigateur, éq
 | Même profil après redémarrage | 1 appel à `/latest` | 130 |
 
 Le comptage porte sur les requêtes HTTP de reprise avant interrogation périodique. Il ne mesure pas la latence. Chaque lecture peut retourner jusqu’à 128 messages. Le test couvre aussi un autre appareil, un second profil, l’altération d’une preuve, une exception de quota injectée, le remplacement de l’instantané et la révocation du lecteur. Les [limites du cache](../team/README.md#réouverture-avec-preuve-locale) s’appliquent.
+
+## Transfert personnel
+
+Après installation des dépendances navigateur, studio et équipe, lancer `node tests/browser/team-transfer.mjs`. Le [scénario](team-transfer.mjs) copie une ancienne version Markdown sans modifier la source, vérifie les refus et l’annulation puis confronte deux confirmations et perd un accusé. Un profil vierge relit la note après redémarrage.

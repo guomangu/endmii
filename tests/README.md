@@ -148,3 +148,5 @@ Avec Playwright installé dans tests/browser, ajouter `--browser` à la place de
 `#pub1=` et le refus des origines non officielles, versions inconnues et encodages invalides.
 
 `node tests/pub-volume.mjs` lance trois processus Node indépendants avec un relais simulé et un stockage temporaire chiffré sous target (prévoir 6 Gio libres). Les deux premiers comparent un flux binaire de 410 Mio environ à un flux dix fois plus grand franchissant la frontière 4 Gio. Le troisième vérifie la pagination de 10 000 fichiers. La mémoire maximale est celle du processus, la latence inclut ouverture et déchiffrement du premier bloc. Les données binaires de charge ne sont pas un film décodable. Voir [la recette WebM](../scripts/README.md).
+
+La [copie personnelle vers équipe](browser/README.md#transfert-personnel) est couverte par [les tests de format](cloud-transfer.mjs) et par Playwright.

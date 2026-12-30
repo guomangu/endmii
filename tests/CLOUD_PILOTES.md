@@ -27,6 +27,7 @@ npm run build --prefix tests/studio
 | [Documents riches et PDF](studio/README.md) | `python3 -m http.server 8766 --bind 127.0.0.1 --directory tests/studio` | Ouvrir [Studio](http://127.0.0.1:8766/), ajouter un tableau, l’annoter et exporter le JSON. |
 | [Projets et calendrier](studio/README.md#projets-et-agenda) | Garder le serveur du studio sur 8766 | Ouvrir [Projets](http://127.0.0.1:8766/planner.html), déplacer une tâche et exporter le projet JSON puis le calendrier ICS. |
 | [Coédition côté navigateur](team/README.md#trois-profils-chiffrés) | Suivre la préparation des kits hors serveur puis démarrer `tests/team/browser-server.mjs` avec le seul fichier `relay.json`. | Charger un kit local distinct par profil. Vérifier la convergence et le retrait de Bob. |
+| [Copie personnelle vers équipe](../portable/documents/README.md#copier-une-note-vers-une-équipe) | Télécharger la version choisie avec un mot de passe distinct | Prévisualiser sur une note équipe vierge avant confirmation |
 | [Reprise des profils collaboratifs](team/README.md#reprise-des-profils-et-du-relais) | Choisir `--init` dès le premier démarrage et `--resume` après arrêt. | Garder le même profil et le même kit. Après restauration d’un ancien état, utiliser `--restored` pour la quarantaine. |
 | [Coédition interactive](team/README.md#essai-interactif) | `node tests/team/interactive.mjs` | Ouvrir l’URL affichée. Déconnecter un éditeur, modifier deux copies, reconnecter puis comparer les trois textes. Exporter avant Ctrl+C. |
 | [Tests de coédition](team/README.md) | `node --test tests/team/demo.mjs tests/team/permissions.test.mjs` | Les clients et le relais temporaires se lancent automatiquement. Les assertions contrôlent convergence et refus. |
@@ -62,6 +63,7 @@ node tests/browser/team-restart.mjs
 node --test tests/team/snapshot.test.mjs
 node tests/browser/team-snapshot.mjs
 node tests/browser/team-proof.mjs
+node tests/browser/team-transfer.mjs
 node tests/team/load.mjs
 python3 -B packaging/test_preflight.py
 python3 -B packaging/test_release.py
