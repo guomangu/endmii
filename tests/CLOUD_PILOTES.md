@@ -25,6 +25,7 @@ npm run build --prefix tests/studio
 | [Parcours combiné persistant](../portable/team/README.md) | Relancer avec `--resume PERSONNEL --team EQUIPE` | Vérifier les deux notes puis le profil personnel seul en cas de panne |
 | [Rattachement sans écrasement](../portable/team/README.md#rattacher-une-équipe-existante) | Files synchronisées et serveurs arrêtés, lancer `node tests/browser/sync-lab.mjs --attach PERSONAL TEAMDIR DOC:EMPREINTE` avec les valeurs publiques du kit administrateur | Reprendre avec `--resume PERSONAL --team TEAMDIR` puis vérifier les deux espaces sur le port personnel |
 | [Notes persistantes](../portable/documents/README.md#reprendre-le-serveur-après-arrêt) | `node tests/browser/sync-lab.mjs --init "$HOME/guuu-essai-notes" 18765` | Après arrêt, reprendre avec `node tests/browser/sync-lab.mjs --resume "$HOME/guuu-essai-notes"`. |
+| [Documents riches](../portable/documents/README.md#documents-riches) | Lancer Notes et Documents local | Comparer deux versions puis restaurer l’archive dans un profil vierge |
 | [Du Drive aux notes](../portable/documents/README.md#transférer-une-version-du-drive-vers-les-notes) | Lancer Drive fictif et Notes dans deux terminaux | Prévisualiser le transfert dans Notes, le confirmer puis ouvrir la note sur un deuxième profil |
 | [Drive fictif v1 et v2](../portable/documents/README.md#copie-depuis-le-drive-fictif) | `node tests/browser/drive-lab.mjs` | Ouvrir l’URL affichée qui se termine par `/drive-lab.html`. Dans Fichiers, choisir **Éditer une copie** sur **Essai.md**. |
 | [TXT et Markdown](../portable/documents/README.md) | `python3 -m http.server 8765 --bind 127.0.0.1 --directory portable` | Ouvrir [Documents](http://127.0.0.1:8765/documents/), créer un profil de test et importer un TXT fictif. |
@@ -61,6 +62,8 @@ Utiliser deux terminaux pour les deux serveurs Web. Conserver les mêmes hôte, 
 ```bash
 node --test tests/cloud-*.mjs tests/team/demo.mjs tests/team/permissions.test.mjs tests/studio/*.test.mjs
 node tests/browser/cloud-documents.mjs
+node --test tests/cloud-rich.mjs
+node tests/browser/cloud-rich.mjs
 node tests/browser/drive-copy.mjs
 node tests/browser/cloud-s3.mjs
 node tests/browser/sync.mjs

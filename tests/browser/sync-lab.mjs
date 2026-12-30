@@ -10,6 +10,7 @@ import {startProvider} from './s3-provider.mjs'
 
 const assets = new Set([
   '/crypto.js','/argon2.js','/s3.js','/native-journal.js',
+  '/documents/rich.js','/documents/rich-editor.js','/documents/rich-editor.css',
   '/documents/sync.js','/documents/sync.css','/documents/sync-client.js','/documents/sync-drafts.js',
   '/documents/drive-transfer.js','/documents/team-transfer.js','/documents/sync-archive.js','/documents/archive.js',
   '/documents/s3-store.js','/documents/documents.js','/documents/document-heads.js',

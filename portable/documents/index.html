@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; form-action 'none'; base-uri 'none'">
 <title>Documents · GUUU</title>
 <link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="rich-editor.css">
 <script type="module" src="editor.js"></script>
 <header><strong>GUUU</strong> Documents <small>Essai local</small><button id="lock" hidden>Verrouiller</button></header>
 <main>
@@ -21,8 +22,9 @@
   <div id="workspace" hidden>
     <aside>
       <h2>Mes documents</h2>
-      <label for="file">Importer une copie · TXT ou MD, 2 Mio</label>
-      <input type="file" id="file" accept=".txt,.md">
+      <button id="new-rich">Nouveau document riche</button>
+      <label for="file">Importer une copie · TXT, MD ou .guuu.json, 2 Mio</label>
+      <input type="file" id="file" accept=".txt,.md,.json">
       <nav id="list" aria-label="Documents"></nav>
       <details><summary>Archive chiffrée</summary>
         <label for="archivePassword">Mot de passe distinct de l’archive</label>
@@ -35,6 +37,7 @@
     <section>
       <h1 id="title">Choisissez un texte</h1>
       <div id="page" hidden>
+        <div id="rich-editor" hidden></div>
         <textarea id="editor" aria-labelledby="title" spellcheck="false" autocomplete="off"></textarea>
         <div class="row"><button class="primary" id="save">Enregistrer une version</button><button id="export">Exporter le texte</button></div>
         <div class="row"><label for="history">Historique</label><select id="history"></select><button id="restore">Restaurer cette version</button></div>
