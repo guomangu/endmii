@@ -14,6 +14,8 @@ test('Le client portable signe, chiffre et relit une opération sans le laborato
   const lock=JSON.parse(readFileSync(join(root,'team/package-lock.json')))
   assert.equal(lock.packages[''].dependencies.yjs,'13.6.33')
   assert.equal(lock.packages["node_modules/yjs"].version,"13.6.33")
+  assert.equal(lock.packages[""].dependencies.sortablejs,"1.15.7")
+  assert.equal(lock.packages["node_modules/sortablejs"].version,"1.15.7")
   const child=spawnSync(process.execPath,['--input-type=module','-e',`
     import assert from 'node:assert/strict'
     import {generateKeyPairSync} from 'node:crypto'

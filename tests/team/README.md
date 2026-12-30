@@ -365,3 +365,7 @@ Le [test des rappels](reminders.test.mjs) vérifie les horaires et les acquittem
 ### Organisation et archivage
 
 Tester le [parcours du projet](../../portable/team/README.md#organisation-du-projet) avec `node --test tests/team/project-advanced.test.mjs tests/team/permissions.test.mjs` et `node tests/browser/team-advanced.mjs`. Les signatures du journal lient le type et l’auteur à chaque opération. Le relais connaît les types discussion (v9), archivage (v10) et réouverture (v11). Il vérifie les rôles et la frontière du journal sous transaction. Le client valide après déchiffrement les références, les cycles et la forme attendue pour le type signé. Les commentaires du projet utilisent la clé du projet et sont lisibles par ses lecteurs.
+
+### Tableau et jalons
+
+Le [parcours du tableau](../../portable/team/README.md#tableau-et-jalons) utilise des opérations v8 du projet signées et chiffrées. Les déplacements passent par `moveTask`. La configuration des colonnes et les jalons utilisent [board.mjs](../../portable/team/board.mjs). Ces opérations vérifient la révision du projet entier. Exécuter `node --test tests/team/board.test.mjs tests/team/project-board.test.mjs` puis `node tests/browser/team-board.mjs`.
