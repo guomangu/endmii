@@ -68,7 +68,7 @@ export function openSyncStore({directory,create,port}){
   }
 
   try{
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL')
+    db.exec('PRAGMA busy_timeout=150; PRAGMA trusted_schema=OFF; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL')
     const meta=transaction(()=>{
       if(create){
         db.exec(`
@@ -117,6 +117,25 @@ export function openSyncStore({directory,create,port}){
       else check(checksum===inventory())
       return {port:saved,space,prefix,validatePath,validateObject,refresh}
     })
+    // This optional receipt is independent of the personal inventory. Opening
+    // a personal store never enrolls a team or repairs a missing association.
+    function bindTeam(doc,enroll){
+      check(typeof doc==='string' && /^[a-f0-9]{64}$/.test(doc))
+      check(typeof enroll==='boolean' && (!enroll || create))
+      const checksum=digest(JSON.stringify(['team-binding-v1',meta.port,meta.space,meta.prefix,doc]))
+      return transaction(()=>{
+        if(enroll){
+          db.exec(`CREATE TABLE team_binding(
+            id INTEGER PRIMARY KEY CHECK(id=1), doc TEXT NOT NULL, checksum TEXT NOT NULL
+          ) STRICT`)
+          db.prepare('INSERT INTO team_binding VALUES(1,?,?)').run(doc,checksum)
+        }
+        check(db.prepare("SELECT type FROM sqlite_schema WHERE name='team_binding'").get()?.type==='table')
+        const rows=db.prepare('SELECT id,doc,checksum FROM team_binding LIMIT 2').all()
+        check(rows.length===1 && rows[0].id===1 && rows[0].doc===doc && rows[0].checksum===checksum)
+        return true
+      })
+    }
     function getEnvelope(){
       const {envelope}=db.prepare('SELECT envelope FROM manifest WHERE id=1').get()
       return envelope===null ? null : Buffer.from(envelope)
@@ -152,7 +171,7 @@ export function openSyncStore({directory,create,port}){
         })
       }
     }
-    return {port:meta.port,space:meta.space,prefix:meta.prefix,getEnvelope,createEnvelope,objects,close:()=>db.close()}
+    return {port:meta.port,space:meta.space,prefix:meta.prefix,bindTeam,getEnvelope,createEnvelope,objects,close:()=>db.close()}
   }catch(error){
     db.close()
     throw error

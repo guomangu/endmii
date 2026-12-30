@@ -182,7 +182,7 @@ export function browserState({directory,create,port,selective=false,members},sta
     members=validateMembers(members)
   }
   const path=prepareFile(directory,create,staging?stagingFile:filename)
-  let db,comments=false,initialized=false
+  let db,doc,blocked,quarantined,comments=false,initialized=false
   function changed(){
     if(!initialized) return
     quota(db)
@@ -190,10 +190,13 @@ export function browserState({directory,create,port,selective=false,members},sta
   }
   return {
     path,resume:!create,get port(){return port},get comments(){return comments},get selective(){return initialized && selective},
+    get doc(){return initialized?doc:undefined},
+    get blocked(){return initialized?blocked:undefined},
+    get quarantined(){return initialized?quarantined:undefined},
     get members(){return initialized?members:undefined},
     prepare(connection){
       db=connection
-      db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT')
+      db.exec('PRAGMA busy_timeout=150; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT')
     },
     ready(){
       if(create){
@@ -214,6 +217,10 @@ export function browserState({directory,create,port,selective=false,members},sta
       if(rows) members=validateMembers(rows,db.prepare("SELECT publicKey FROM devices WHERE device NOT GLOB 'g_*'").all().map(r=>r.publicKey))
       comments=validate(db,port,members)
       selective=selectiveMode(db)
+      const document=db.prepare('SELECT doc,blocked FROM documents').get()
+      doc=document.doc
+      blocked=!!document.blocked
+      quarantined=!!db.prepare('SELECT 1 FROM quarantine').get()
       initialized=true
     },
     changed
