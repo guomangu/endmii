@@ -35,7 +35,7 @@ L’export produit un PDF distinct à partir d’images JPEG, dans l’orientati
 
 Ouvrir [Projets et agenda](http://127.0.0.1:8766/planner.html). Ajouter une tâche avec responsable et échéance. La liste, le tableau et l’agenda affichent la même tâche. Les actions sont accessibles au clavier par Tab et Entrée. Le statut se change aussi avec la liste déroulante. Le sélecteur de rôle sert à simuler les droits. Aucune identité n’est authentifiée dans cette page.
 
-[Le modèle](tasks.js) rejette une révision périmée, les dates impossibles, les cycles de dépendances et les champs de droits injectés par JSON. Il limite un projet à 1 024 tâches et 2 Mio de JSON. Les commentaires, identifiants et révisions sont conservés à la réouverture. Les contrôles locaux ne remplacent pas une transaction côté service.
+[Le modèle partagé](../../portable/team/tasks.mjs), réexporté par [tasks.js](tasks.js), rejette une révision périmée, les dates impossibles, les cycles de dépendances et les champs de droits injectés par JSON. Il limite un projet à 1 024 tâches et 2 Mio de JSON. Les commentaires, identifiants et révisions sont conservés à la réouverture. Le [projet partagé](../../portable/team/README.md#projet-partagé) applique les droits des kits et la révision atomique sur un relais séparé.
 
 Dans **Agenda**, ouvrir **Nouvel événement** pour planifier une journée entière ou une plage horaire à Paris. Les séries saisies depuis la page sont limitées à 52 occurrences. L’import remplace les événements en mémoire après confirmation. Le calendrier ne crée pas de seconde carte pour une échéance de tâche déjà présente dans le projet.
 

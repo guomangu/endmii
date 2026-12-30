@@ -604,3 +604,5 @@ La [couche chiffrée de notes PDF](documents/README.md#couche-pdf-du-studio) est
 Le [transfert chiffré du Drive vers Notes](documents/README.md#transférer-une-version-du-drive-vers-les-notes) permet de copier une révision confirmée dans le laboratoire de synchronisation.
 
 Le [journal PDF partagé](team/README.md) fonctionne uniquement dans le pilote local avec les kits de test.
+
+Le [projet partagé](team/README.md#projet-partagé) permet de retrouver les tâches du même journal dans trois vues du client Équipe local.
