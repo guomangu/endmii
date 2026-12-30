@@ -1,3 +1,4 @@
+import {validateCalendar} from './calendar.mjs'
 import {descriptionText,editDescription,mergeDescription} from './task-description.mjs'
 import {createProject,addTask,updateTask} from './tasks.mjs'
 import {validatePdfNotes} from '../documents/pdf-annotations.js'
@@ -342,6 +343,22 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     })
   }
 
+  let calendar={revision:0,events:[]}
+  function nextCalendar(data){
+    check(Number.isSafeInteger(data.revision) && data.revision>=0)
+    if(data.revision!==calendar.revision)
+      throw Object.assign(Error('L’agenda a changé. Vérifiez les événements avant de publier.'),
+        {status:409,code:'CALENDAR_CONFLICT'})
+    check(new TextEncoder().encode(JSON.stringify(data)).length<=45000)
+    const events=validateCalendar(data.calendar)
+    check(new TextEncoder().encode(JSON.stringify({calendar:events,revision:data.revision})).length<=45000)
+    const key=event=>JSON.stringify([event.uid,event.recurrenceId??null])
+    const identities=new Set(events.map(key))
+    if(!calendar.events.every(event=>identities.has(key(event))))
+      throw Error('La publication retirerait un événement ou une exception de l’agenda.')
+    return {revision:calendar.revision+1,events}
+  }
+
   function nextProject(data,v,apply=false){
     check(data && Object.getPrototypeOf(data)===Object.prototype)
     const fields=Object.keys(data).sort().join()
@@ -352,6 +369,11 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       return createProject(data.title)
     }
     check(v===8 && project && after<4096)
+    if(fields==='calendar,revision'){
+      const next=nextCalendar(data)
+      if(apply) calendar=next
+      return project
+    }
     check(typeof data.id==='string' && /^[a-f0-9]{32}$/.test(data.id))
     if(fields==='description,id'){
       const {id,description}=data
@@ -914,6 +936,8 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
     addTask:input=>publishJournal(8,{id:randomId().slice(0,32),input}),
     updateTask:(id,revision,patch)=>publishJournal(8,{id,revision,patch}),
     description,saveDescription,
+    get calendar(){active();return project && structuredClone(calendar)},
+    saveCalendar:(revision,events)=>publishJournal(8,{calendar:events,revision}),
     get project(){active();return project && structuredClone(project)},
     initializePdf:data=>publishJournal(5,data),
     addPdfNote:note=>publishJournal(6,note),
@@ -951,7 +975,7 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       state = token = null
       descriptions.clear()
       localEdits.clear()
-      project = pdf = null
+      calendar = project = pdf = null
       source = privateKey = proof = null
       snapshotVerifiedLocally=false
       trusted.clear()
