@@ -1,6 +1,8 @@
 //! A fixed in-memory bundle for the optional browser exercise, never a file server.
 use super::{INVALID, Relay, Request, Router, Status, header, one};
 use axum::{body::Bytes, routing::get};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha256};
 use std::{env, fs, io::Read, os::unix::fs::MetadataExt, path::Path};
 
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
@@ -26,6 +28,30 @@ fn load(path: &Path) -> Result<Bytes, Status> {
     Ok(bytes.into())
 }
 
+// Only embed the two locally bundled inputs. An end tag inside either would
+// let the HTML parser interpret part of the payload as separate markup.
+fn viewer(dir: &Path) -> Result<(Bytes, String), Status> {
+    let script = load(&dir.join("viewer.js"))?;
+    let style = load(&dir.join("studio.css"))?;
+    let code = std::str::from_utf8(&script).map_err(|_| INVALID)?;
+    let css = std::str::from_utf8(&style).map_err(|_| INVALID)?;
+    if code.to_ascii_lowercase().contains("</script")
+        || css.to_ascii_lowercase().contains("</style")
+    {
+        return Err(INVALID);
+    }
+    let hash = |bytes: &[u8]| STANDARD.encode(Sha256::digest(bytes));
+    let policy = format!(
+        "default-src 'none'; script-src 'sha256-{}' 'wasm-unsafe-eval'; style-src 'sha256-{}'; img-src data: blob:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-downloads",
+        hash(&script),
+        hash(&style)
+    );
+    let body = format!(
+        r#"<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PDF partagé</title><style>{css}</style><main id="pdf-root"></main><script>{code}</script></html>"#
+    );
+    Ok((body.into(), policy))
+}
+
 pub(super) fn install(mut routes: Router, relay: &Relay) -> Result<Router, Status> {
     let Some(value) = env::var_os("GUUU_TEAM_ASSETS") else {
         return Ok(routes);
@@ -42,16 +68,35 @@ pub(super) fn install(mut routes: Router, relay: &Relay) -> Result<Router, Statu
     {
         return Err(INVALID);
     }
-    for (url, file, mime) in [
-        ("/team-axum", "browser.html", "text/html; charset=utf-8"),
-        ("/browser.css", "browser.css", "text/css; charset=utf-8"),
+    let (pdf, pdf_policy) = viewer(&dir)?;
+    let page_policy = format!("{POLICY}; frame-src http://{}/team-pdf.html", relay.host);
+    for (url, bytes, mime, policy) in [
+        (
+            "/team-axum",
+            load(&dir.join("browser.html"))?,
+            "text/html; charset=utf-8",
+            page_policy,
+        ),
+        (
+            "/browser.css",
+            load(&dir.join("browser.css"))?,
+            "text/css; charset=utf-8",
+            POLICY.into(),
+        ),
         (
             "/browser.js",
-            "browser.js",
+            load(&dir.join("browser.js"))?,
             "text/javascript; charset=utf-8",
+            POLICY.into(),
+        ),
+        (
+            "/team-pdf.html",
+            pdf,
+            "text/html; charset=utf-8",
+            pdf_policy,
         ),
     ] {
-        let bytes = load(&dir.join(file))?;
+        let policy = header::HeaderValue::from_str(&policy).map_err(|_| INVALID)?;
         let host = relay.host.clone();
         routes = routes.route(
             url,
@@ -59,6 +104,11 @@ pub(super) fn install(mut routes: Router, relay: &Relay) -> Result<Router, Statu
                 let h = req.headers();
                 if req.uri().query().is_some()
                     || req.uri().authority().is_some()
+                    || (url == "/team-pdf.html"
+                        && (one(h, header::HeaderName::from_static("sec-fetch-dest"))
+                            != Some("iframe")
+                            || one(h, header::HeaderName::from_static("sec-fetch-site"))
+                                != Some("same-origin")))
                     || one(h, header::HOST) != Some(&host)
                     || (h.contains_key(header::ORIGIN)
                         && one(h, header::ORIGIN) != Some(&format!("http://{host}")))
@@ -67,14 +117,23 @@ pub(super) fn install(mut routes: Router, relay: &Relay) -> Result<Router, Statu
                 }
                 Ok((
                     [
-                        (header::CONTENT_TYPE, mime),
-                        (header::CONTENT_SECURITY_POLICY, POLICY),
-                        (header::CACHE_CONTROL, "no-store"),
-                        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                        (header::REFERRER_POLICY, "strict-origin"),
+                        (header::CONTENT_TYPE, header::HeaderValue::from_static(mime)),
+                        (header::CONTENT_SECURITY_POLICY, policy),
+                        (
+                            header::CACHE_CONTROL,
+                            header::HeaderValue::from_static("no-store"),
+                        ),
+                        (
+                            header::X_CONTENT_TYPE_OPTIONS,
+                            header::HeaderValue::from_static("nosniff"),
+                        ),
+                        (
+                            header::REFERRER_POLICY,
+                            header::HeaderValue::from_static("strict-origin"),
+                        ),
                         (
                             header::HeaderName::from_static("cross-origin-resource-policy"),
-                            "same-origin",
+                            header::HeaderValue::from_static("same-origin"),
                         ),
                     ],
                     bytes,

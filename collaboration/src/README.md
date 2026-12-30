@@ -64,7 +64,9 @@ Voir [OpenID Connect Core 1.0, errata 2](https://openid.net/specs/openid-connect
 
 ## Interface locale
 
-[assets.rs](assets.rs) ne sert que `/team-axum`, `/browser.css` et `/browser.js` lorsque le fournisseur OIDC est configuré et que `GUUU_TEAM_ASSETS` désigne le dossier privé `ui` du cluster de test. Le rôle renvoyé à la connexion provient du membre vérifié en transaction. Les contrôles PostgreSQL restent obligatoires à chaque requête. Voir la [recette interactive](../README.md#essayer-léditeur).
+[assets.rs](assets.rs) sert `/team-axum`, `/browser.css`, `/browser.js` et `/team-pdf.html` lorsque le fournisseur OIDC est configuré et que `GUUU_TEAM_ASSETS` désigne le dossier privé `ui` du cluster de test. Le rôle renvoyé à la connexion provient du membre vérifié en transaction. Les contrôles PostgreSQL restent obligatoires à chaque requête. Voir la [recette interactive](../README.md#essayer-léditeur).
+
+Le lecteur PDF est réservé à une iframe de même site et de même origine à la navigation. Son bac à sable lui attribue ensuite une origine opaque. La page parente ne peut intégrer que cette route. Au démarrage, le relais incorpore `viewer.js` et `studio.css` dans le HTML du lecteur et limite les scripts et styles à leurs empreintes SHA-256. Les deux fichiers restent inaccessibles par HTTP. Le lecteur interdit les connexions réseau et autorise les téléchargements locaux. L’original reste dans le navigateur.
 
 ## Retrait et rotation
 
