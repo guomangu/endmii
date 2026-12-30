@@ -87,7 +87,7 @@ Le rendu reste dans un cadre isolé du laboratoire. Les octets du PDF ne transit
 
 ## Projet partagé
 
-Sur une note vierge, déplier **Créer un projet partagé**, saisir un nom fictif et confirmer. Avec un autre kit de la même équipe, vérifier l’apparition du projet. Un administrateur ou un éditeur peut ajouter une tâche. Indiquer le nom exact de l’appareil responsable, par exemple `alice`, pour la retrouver dans **Mes tâches** sur ce profil. Cette attribution n’accorde aucun droit. Les lecteurs et commentateurs consultent le projet sans pouvoir le modifier.
+Sur une note vierge, déplier **Créer un projet partagé**, saisir un nom fictif et confirmer. Avec un autre kit de la même équipe, vérifier l’apparition du projet. Un administrateur ou un éditeur peut ajouter une tâche. Indiquer le nom exact de l’appareil responsable, par exemple `alice`, pour la retrouver dans **Mes tâches** sur ce profil. Cette attribution n’accorde aucun droit. Les lecteurs peuvent consulter le projet. Les commentateurs peuvent aussi écrire dans les discussions.
 
 Le tableau classe les tâches selon leur état et leur ordre numérique. L’agenda les classe par échéance. La priorité ne change pas l’ordre. Dans chaque vue, ouvrir la même tâche pour modifier ses champs. Si une version concurrente apparaît, comparer les valeurs, conserver la saisie locale comme seconde tâche ou charger la version distante après confirmation. Une copie possède son propre identifiant.
 
@@ -118,3 +118,11 @@ Dans l’agenda, saisir jusqu’à 32 identifiants d’appareils séparés par d
 Sur un appareil désigné, même lecteur, activer les rappels pour la session. Ils apparaissent dans la page à l’heure prévue (heure flottante interprétée à Paris, journée entière à 9 h à Paris). Après une veille, la page visible attend la synchronisation autorisée et reprend les occurrences depuis l’activation dans la limite des dernières 24 h. Une exception déplacée conserve une identité distincte. Fermer une alerte l’acquitte pour cette échéance dans cet onglet (8 192 acquittements maximum).
 
 Aucun envoi externe ni notification système. Les rappels sont suspendus hors connexion et lors d’un refus d’accès. Désactiver ou verrouiller efface les acquittements et le choix local. Les autres onglets restent indépendants.
+
+### Organisation du projet
+
+Ouvrir une tâche et choisir sa tâche parente ou les tâches dont elle dépend. Un parent dépend de ses enfants. Toute boucle, même indirecte entre ces deux sortes de liens, empêche l’enregistrement. La progression compte les tâches terminées sur le total du projet, sous-tâches comprises. L’état de chaque tâche reste manuel.
+
+La discussion appartient à la tâche. Un commentaire publié affiche l’appareil signataire. Cette identité de test ne certifie pas l’identité civile de son auteur. Un commentaire avance la révision de la tâche. Vérifier la version affichée avant de reprendre une modification concurrente. Limites de 128 commentaires par tâche et 4 096 unités UTF-16 par commentaire.
+
+Seul un administrateur peut archiver le projet ou le rouvrir. Après archivage, les tâches, discussions, descriptions et événements restent consultables. Le relais refuse leur modification, même depuis un onglet qui n’a pas encore actualisé l’affichage. Conserver séparément les saisies non publiées avant fermeture. Utiliser des clients à jour pour relire ces opérations.
