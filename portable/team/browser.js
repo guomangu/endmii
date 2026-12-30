@@ -16,6 +16,7 @@ function kitName(number,device,epoch){
 }
 if(axum){
   el('start').querySelector('aside').hidden=true
+  el('ax-join').hidden=false
   el('start').querySelector('h1').textContent='Ouvrir un document'
   el('start').querySelector('h1 + p').textContent='Choisissez le même document sur chaque appareil. Pour en changer, fermez la session puis ouvrez le kit du nouveau document.'
   el('document-choice').hidden=false
@@ -74,7 +75,8 @@ async function parse(file) {
   } else if (threads && data.authors?.length===6) devices.push('guest')
   if (selective) check(devices.length>=6 && presence)
   const fields=(axum?'activeDevices,':'')+(threads?'authors,commentKeys,':'authors,')
-  const documentFields=axum?'device,doc,documentSlot,epoch,keys,loginPrivateKey,':'device,doc,epoch,keys,'
+  const joined=axum && Object.hasOwn(data,'guestJoined')
+  const documentFields=axum?'device,doc,documentSlot,epoch,'+(joined?'guestJoined,':'')+'keys,loginPrivateKey,':'device,doc,epoch,keys,'
   check(Object.keys(data).sort().join(',')===fields+documentFields+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   check(org==='atelier' && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
@@ -85,8 +87,9 @@ async function parse(file) {
       loginPrivateKey.startsWith('-----BEGIN PRIVATE KEY-----') && loginPrivateKey!==privateKey)
     const members=data.activeDevices
     check(!selective && presence && Array.isArray(members) && members.includes(device) && members.includes('admin'))
-    check(members.every(id=>originalDevices.includes(id)) && new Set(members).size===members.length)
-    check(epoch===originalDevices.length-members.length+1)
+    if(joined) check(space==='essai' && data.guestJoined===true && devices.includes('guest'))
+    check(members.every(id=>originalDevices.includes(id) || (joined && id==='guest')) && new Set(members).size===members.length)
+    check(epoch===originalDevices.length-members.length+1+(joined?2:0))
   } else check(hex(token))
   check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
@@ -569,7 +572,7 @@ function render(s) {
   el('roster-target').disabled=el('roster-refresh').disabled
   el('roster-revoke').disabled=el('roster-refresh').disabled || !s.targets?.has(el('roster-target').value)
   el('revoke-guest').disabled=el('revoke').disabled
-  el('invites').inert=!!s.inviting || s.blocked || s.rotating || !s.online
+  el('ax-invites').inert=el('invites').inert=!!s.inviting || s.blocked || s.rotating || !s.online
   editor.readOnly = !!s.pdfFrame || !!s.sending || !!s.transfer || s.reader || s.blocked || s.rotating
 }
 function stop(s,reason) {
@@ -626,6 +629,12 @@ function close(timeout=false) {
   el('admin').hidden = true
   for (const id of ['guest-identity','guest-public','invitation','cancel-file']) el(id).value=''
   el('start').inert=false
+  el('ax-invites').hidden=true
+  el('ax-join').inert=false
+  el('ax-command').textContent=''
+  el('ax-reference').value=el('ax-identity').value=el('ax-invitation').value=''
+  inviteStatus('ax-accept-status','')
+  inviteStatus('ax-invite-status','')
   inviteStatus('accept-status','')
   inviteStatus('invite-status','')
   resetRich()
@@ -937,9 +946,65 @@ el('roster-revoke').onclick=()=> {
 }
 
 // Keep the kit in this page. Only the signed challenge goes to the relay.
-async function authenticate(s,data){
+async function axumInvitation(cancel){
+  const s=active
+  if(!s?.axInvite || s.inviting || s.blocked || s.rotating || !s.online)return
+  const reference=el('ax-reference')
+  const invitation=reference.value.trim()
+  if(cancel && !hex(invitation))return inviteStatus('ax-invite-status','Vérifiez la référence de 64 caractères.',true)
+  if(!cancel && invitation)return inviteStatus('ax-invite-status','Conservez ou annulez la référence affichée avant de vider le champ.',true)
+  s.inviting=true
+  render(s)
+  try{
+    const result=await s.axInvite(cancel?invitation:null)
+    if(active!==s)return
+    if(!cancel)check(hex(result.invitation))
+    reference.value=cancel?'':result.invitation
+    inviteStatus('ax-invite-status',cancel?'Invitation annulée.':'Invitation créée. Copiez la référence avant de fermer.')
+  }catch{
+    if(active===s)inviteStatus('ax-invite-status',cancel?'Annulation non confirmée. Vérifiez la référence.':'Création non confirmée. Vérifiez les droits et les invitations en cours.',true)
+  }finally{
+    if(active===s){s.inviting=false;render(s)}
+  }
+}
+
+if(axum){
+  el('ax-invite').onclick=()=>axumInvitation(false)
+  el('ax-cancel').onclick=()=>axumInvitation(true)
+  el('ax-accept').onclick=async()=>{
+    if(active)return
+    const file=el('ax-identity').files[0]
+    const doc=el('ax-invitation').value.trim()
+    if(!file || !file.size || file.size>2048 || !hex(doc))
+      return inviteStatus('ax-accept-status','Choisissez votre identité privée et vérifiez la référence de 64 caractères.',true)
+    ++logoutGeneration
+    const s=active={controller:new AbortController(),online:true}
+    slot.disabled=kit.disabled=el('ax-join').inert=true
+    el('ax-identity').value=el('ax-invitation').value=''
+    el('close').hidden=false
+    inviteStatus('ax-accept-status','')
+    try{
+      const identity=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+      if(active!==s)return
+      check(Object.keys(identity).sort().join(',')==='device,org,privateKey,space')
+      const {org,space,device,privateKey}=identity
+      check(org==='atelier' && space==='essai' && device==='guest' && typeof privateKey==='string' &&
+        privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
+      const epoch=await authenticate(s,{org,space,device,doc,loginPrivateKey:privateKey},true)
+      if(active!==s)return
+      close()
+      inviteStatus('ax-accept-status','Invitation acceptée. Demandez à l’administrateur de renouveler les kits sur le poste privé avec node collaboration/tests/rotate.mjs DIR_KITS '+epoch+'. Puis ouvrez votre kit guest pour le document choisi.')
+    }catch{
+      if(active!==s)return
+      close()
+      inviteStatus('ax-accept-status','Acceptation non confirmée. Vérifiez votre identité, la référence et sa validité auprès de l’administrateur.',true)
+    }
+  }
+}
+
+async function authenticate(s,data,joining=false){
   const {signal}=s.controller
-  status('Document '+data.documentSlot+' · Kit de '+data.device+' prêt. Connectez-vous dans la fenêtre de test.')
+  status(joining?'Confirmez l’invitation avec le compte guest dans la fenêtre de test.':'Document '+data.documentSlot+' · Kit de '+data.device+' prêt. Connectez-vous dans la fenêtre de test.')
   login.hidden=false
   login.focus()
   const popup=await new Promise((resolve,reject)=>{
@@ -998,6 +1063,11 @@ async function authenticate(s,data){
     popup.close()
     const {org,space,doc,device}=data
     const signature=await signLogin({org,space,doc,device},endpoint.origin,challenge,data.loginPrivateKey)
+    if(joining){
+      const result=await submit('accept',{org,space,doc,device,challenge,signature})
+      check(Object.keys(result).join(',')==='epoch' && Number.isSafeInteger(result.epoch) && result.epoch>0)
+      return result.epoch
+    }
     const started=performance.now()
     const {token,role,expiresAt,epoch,documentSlot}=await submit('finish',{org,space,doc,device,challenge,signature})
     check(hex(token))
@@ -1020,6 +1090,9 @@ kit.onchange = async () => {
   ++logoutGeneration
   el('guest-identity').value=el('invitation').value=''
   inviteStatus('accept-status','')
+  el('ax-join').inert=true
+  el('ax-identity').value=el('ax-invitation').value=''
+  inviteStatus('ax-accept-status','')
   const file=kit.files[0]
   kit.value=''
   slot.disabled=kit.disabled=true
@@ -1110,6 +1183,13 @@ kit.onchange = async () => {
       const context={org,space,doc,device,epoch,generation:1}
       if (axum) {
         setupAxumRoster(s,epoch,data.activeDevices)
+        if(!data.guestJoined){
+          el('ax-invites').hidden=false
+          el('ax-command').textContent=el('rotation-command').textContent
+          s.axInvite=invitation=>request(s,invitation?'cancel':'invite',token,{
+            org,space,doc,generation:1,epoch,target:'guest',role:'commenter',...(invitation?{invitation}:{})
+          })
+        }
         s.revoke=target=>request(s,'revoke',token,{org,space,doc,generation:1,epoch,target})
       } else {
         if (s.selective) setupRoster(s,context,token,data.authors)
