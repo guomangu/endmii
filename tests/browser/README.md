@@ -268,7 +268,7 @@ Lancer aussi `node tests/browser/team-rebuild.mjs --rescue`. Cette variante cré
 
 Avec les dépendances navigateur, équipe et studio, lancer `node tests/browser/team-portable.mjs`. Le [parcours mobile](team-portable.mjs) vérifie que le mode personnel seul masque la navigation vers l’équipe. En mode partagé, il refuse de quitter une saisie en cours, retrouve le brouillon après déverrouillage et vérifie les retours par l’historique du navigateur. Après arrêt du relais d’équipe, la publication personnelle doit rester disponible.
 
-Lancer `TMPDIR=/tmp node tests/browser/team-links.mjs` pour les [liaisons de tâches](team-links.mjs). Un éditeur associe une ancienne révision publiée sans exposer son titre. Le lecteur doit déverrouiller la note avec le mot de passe personnel. Le test couvre aussi l’archivage, le verrouillage, le retrait sans suppression et le refus d’une référence expirée.
+Lancer `TMPDIR=/tmp node tests/browser/team-links.mjs` pour les [liaisons de tâches](team-links.mjs). Un éditeur associe une ancienne révision publiée sans exposer son titre. Le lecteur doit déverrouiller la note avec le mot de passe personnel. Le test couvre aussi l’archivage, le verrouillage, le retrait sans suppression, le refus d’une référence expirée ou d’un autre espace et la révocation pendant une ouverture.
 
 ## Reprise des deux espaces persistants
 
