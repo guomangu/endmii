@@ -108,3 +108,13 @@ aside{border-top:1px solid #dce4db;padding-top:18px}
 #project-description-help,#project-description-status{font-size:.9rem;margin:6px 0}
 #project-description-remote{white-space:pre-wrap;max-height:14rem;overflow:auto;background:#fff4dc;padding:12px;border-left:4px solid #af631f}
 #project-description-save{background:#126151;color:white}
+#agenda-tools,#agenda-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end}
+#agenda-form,#agenda-preview,.agenda-event{background:#edf5f1;padding:14px;border-radius:12px;margin:12px 0}
+#agenda-form input,#agenda-tools input,#agenda-freq{max-width:100%;margin:5px 0 0}
+#agenda-day{display:inline-block;width:auto;margin-left:10px}
+#agenda-freq{display:block;width:100%;padding:10px;border:1px solid #abc2b8;border-radius:10px;background:white;color:inherit;font:inherit}
+#agenda-conflict{background:#fff4dc;border-left:4px solid #af631f;padding:12px}
+#agenda-preview{max-height:18rem;overflow:auto}
+#agenda-save,#agenda-import,#agenda-new{background:#126151;color:white}
+#agenda-timeline button,#agenda-conflict button{margin:3px 6px 3px 0}
+.agenda-event p{margin:0 0 6px;color:#173934}
