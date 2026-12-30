@@ -1,5 +1,7 @@
 # Tests d’intégration
 
+Depuis la racine, exécuter `node --test tests/cloud-{conditions,mixed,storage}.mjs` dans Bash pour reproduire le lot 0 du cloud collaboratif. La CI simule les écritures concurrentes, la charge mixte et les limites du stockage local sur données synthétiques, sans réseau ni accès à un coffre réel. Voir la [décision](CLOUD_LOT_0.md) et les limites de ces mesures.
+
 La CI vérifie les rangées de sagas et séries, les compteurs locaux et en ligne de 36 séries, la reconnaissance V5, les décisions de migration, le parcours Vidéos hors ligne et les trois centres sur le ZIP. Voir [les scénarios du client](../portable/tests/README.md).
 
 `background.mjs` contrôle la reprise des blocs parallèles et les écritures Linux partielles après saturation. `native-boundaries.mjs` vérifie le masquage des champs privés avant capture, le retrait du style après capture et autorise uniquement la capture vidéo sans audio du scanner QR TV après clic. La CI exécute aussi les tests du catalogue et les corpus de dossiers et cinq scénarios Chromium sur le ZIP extrait, avec des services simulés.
