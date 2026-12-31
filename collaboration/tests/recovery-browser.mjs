@@ -15,7 +15,8 @@ export async function exerciseDrive(drive,relay,keys,files,previous){
     const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1280,height:850}})
     ctx.setDefaultTimeout(20000)
     ctx.on('weberror',()=>{fault=true})
-    const secrets=[spaceName,...names,'PRIVATE KEY','%PDF-','TEXTE_PDF_PRIVE_825','Annotation privée 862','FICHIER_LIE_731','FICHIER_LIE_732']
+    const folder='Sources 731'
+    const secrets=[folder,spaceName,...names,'PRIVATE KEY','%PDF-','TEXTE_PDF_PRIVE_825','Annotation privée 862','FICHIER_LIE_731','FICHIER_LIE_732']
     ctx.on('request',req=>{
       const target=new URL(req.url())
       if(target.hostname!=='127.0.0.1' || target.hash ||
@@ -76,6 +77,13 @@ export async function exerciseDrive(drive,relay,keys,files,previous){
       for(const name of names)assert(!existsSync(await kitDir(name)+'/bob.json'))
       await login(names[0],'bob',true)
     }
+    phase='classement du PDF'
+    const pdfRow=row(names[1])
+    if(!previous){
+      await pdfRow.locator('.team-folder').fill(folder)
+      await pdfRow.locator('.team-move').click()
+    }
+    await pdfRow.locator('small',{hasText:folder+' · Version 2'}).waitFor()
     phase='projet'
     const id=previous?'alice':'admin'
     await recoveryProject(await login(names[0],id),linked,!!previous)
