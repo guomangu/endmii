@@ -52,7 +52,7 @@ export async function mixedServer(){
   async function handle(req,res){
     const path=req.url
     res.setHeader('Cache-Control','no-store')
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'")
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; media-src blob:; frame-ancestors 'none'")
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     res.setHeader('X-Content-Type-Options','nosniff')
     if(req.headers.host!==host || (req.headers.origin && req.headers.origin!==url)
