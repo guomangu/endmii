@@ -27,11 +27,19 @@ Le [script](check.sh) ignore les variables PG héritées. Il crée sous `/tmp` u
 Après installation des dépendances ci-dessus, lancer `bash collaboration/check.sh --drive` sur un poste privé. Ce mode démarre un Drive avec stockage simulé, un relais et une base jetables sans les quatre documents préparés du mode éditeur.
 
 1. Ouvrir l’adresse du Drive affichée, choisir Équipe puis sélectionner dans le dossier temporaire indiqué la carte `drive-v1.json` du premier compte ou `drive-v2.json` du second. Garder la carte privée. Elle autorise la gestion de son catalogue et en déchiffre les titres.
-2. Nommer l’espace, choisir les membres fictifs et créer les documents. L’administrateur est inclus. Alice et Bob peuvent éditer si sélectionnés, le lecteur peut consulter. Limites de 12 espaces par compte et 64 documents par espace. Les membres sont fixés à la création. Les invitations et rotations du mode éditeur ne sont pas proposées ici.
+2. Nommer l’espace, choisir les membres fictifs et créer les documents. L’administrateur est inclus. Alice et Bob peuvent éditer si sélectionnés, le lecteur peut consulter. Limites de 12 espaces par compte et 64 documents par espace. Le propriétaire peut ensuite [modifier les membres](#modifier-les-membres-du-drive).
 3. Ouvrir le document, sélectionner le kit du membre au chemin affiché sous le dossier temporaire et choisir son identité dans la fenêtre OIDC. Pour un autre profil, copier uniquement son kit par un canal privé et conserver les originaux en place. Verrouiller aussi chaque onglet Équipe ouvert, qui dispose de sa propre session.
 4. Recharger le Drive et présenter la même carte pour retrouver les titres et documents. Entrée dans le terminal arrête le pilote et supprime le cluster et le dossier privé. Ce mode ne fournit aucune sauvegarde durable.
 
 Le navigateur chiffre les libellés. Le poste Node de confiance détient les cartes et les kits en clair et communique avec Axum par une autorisation temporaire distincte. Le relais connaît les identifiants, rôles, clés publiques et tailles. Toute personne disposant des fichiers privés et du simulacre d’identité local peut en exercer les droits. Ce scénario ne doit utiliser aucune donnée réelle. La [recette automatisée](tests/README.md#drive-et-provisionnement) vérifie la reprise pendant la vie du banc.
+
+### Modifier les membres du Drive
+
+Dans **Équipe**, ouvrir l’espace. Choisir Alice, Bob ou le lecteur de test et un rôle de lecture, commentaire ou édition. Un ajout demande de confirmer le partage de **tout l’historique**, y compris les commentaires. Sans cet accord, créer plutôt un nouvel espace vierge. Retirer un membre le rend inéligible à un nouvel ajout dans cet espace. L’administrateur reste en place.
+
+Chaque modification fait avancer l’époque de tout l’espace et ferme ses sessions côté relais. Les appareils encore autorisés doivent se reconnecter avec le kit du document indiqué par le panneau. À partir de la deuxième époque, le chemin est `<espace>/epoch-2/<document>/<appareil>.json`, en remplaçant 2 par l’époque actuelle. Distribuer séparément chaque kit sur le poste privé. Les anciens fichiers restent disponibles localement pour la reprise. Un retrait ne peut effacer les copies ni les clés déjà remises. Un appareil hors ligne ne reçoit plus les nouvelles clés, mais peut encore relire ses anciennes données.
+
+Après un refus ou une interruption, actualiser le répertoire et vérifier l’époque et les rôles avant toute nouvelle demande. Une réponse perdue après validation peut laisser des kits en attente. La lecture du répertoire compare alors les clés publiques avec la préparation privée avant de terminer la remise. En cas de divergence, ne pas supprimer les fichiers pour forcer la régénération. La reprise requiert le même répertoire privé et la même base jetable. Limite du pilote de douze époques par espace. La carte de gestion authentifie le propriétaire auprès du poste de test. Le scénario ne comporte ni invitation externe ni vérification d’une identité réelle.
 
 ## Essayer l’éditeur
 
