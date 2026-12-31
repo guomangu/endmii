@@ -111,3 +111,9 @@ La [recette de session](oidc.mjs) vérifie que deux connexions du même appareil
 Le [parcours Équipe](editor-flow.mjs) couvre aussi la sélection de documents, la séparation des sessions et des files locales sur un même appareil et la reprise après retrait. Les quatre documents de l’espace interactif utilisent des kits distincts et les mêmes règles d’accès. Le [programme de rotation](rotate.mjs) s’exécute hors du relais sur le poste qui détient les kits. Suivre la [recette de retrait](../README.md#retrait-et-rotation) avec trois profils. Vérifier que la suspension persiste après redémarrage et que seules les personnes encore autorisées disposent de nouvelles clés et peuvent relire les contributions historiques après authentification.
 
 Après le premier retrait et la reprise du relais, le [parcours d’invitation](invitation-flow.mjs) vérifie le destinataire OIDC, la preuve d’appareil, l’usage unique et l’annulation sur le cluster jetable. La [remise privée des kits](../README.md#invitation-nominative) exige une rotation des quatre documents. Le scénario contrôle le rôle de commentaire puis le retrait de cet invité.
+
+## Drive et provisionnement
+
+Depuis la racine, `bash collaboration/check.sh --drive-test` exécute [drive-flow.mjs](drive-flow.mjs) sur une base neuve. La recette complète lance également ce parcours. [editor.mjs](editor.mjs) relie le Drive simulé au [poste privé](drive-station.mjs) uniquement dans les deux modes Drive. Les requêtes sont sérialisées sur ce poste. Les clés préparées sont immuables et la lecture du catalogue permet de compléter la remise des kits après perte de réponse.
+
+Chromium vérifie la création de cinq documents, l’identité OIDC, les refus de carte et d’origine, la lecture dans un autre profil, le cloisonnement des comptes puis la réouverture après redémarrage. Voir le [parcours manuel et ses limites](../README.md#espaces-depuis-le-drive).

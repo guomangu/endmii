@@ -36,6 +36,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Cloud collaboratif en expérimentation
 
+Le [Drive de laboratoire relié à Axum](collaboration/README.md#espaces-depuis-le-drive) permet de créer des espaces et des documents avec des comptes fictifs. Lancer `bash collaboration/check.sh --drive` depuis la racine. Le Drive ordinaire reste indépendant du relais.
+
 Le [guide des pilotes locaux](tests/CLOUD_PILOTES.md) présente l’éditeur TXT et Markdown, la [coédition chiffrée entre trois profils](tests/team/README.md#trois-profils-chiffrés), les documents riches, les annotations PDF, les projets et l’agenda. Utiliser uniquement des données fictives. Ces outils sont séparés du Drive et ne font pas partie des distributions RC58. Voir les [résultats et limites](tests/CLOUD_QUALIFICATION.md) et le [prévol DOCX](tests/docx/README.md).
 
 L’[éditeur Équipe sous Axum](collaboration/README.md#essayer-léditeur) se teste localement dans plusieurs profils Chromium avec des kits temporaires sans jeton et une connexion OIDC simulée. [Choisir parmi quatre documents et définir leur format](collaboration/README.md#choisir-le-format) avant la première publication. Voir l’[invitation nominative](collaboration/README.md#invitation-nominative), le [retrait d’un appareil](collaboration/README.md#retrait-et-rotation) et les [conditions de fermeture et de reprise](collaboration/README.md#fermeture-et-reprise). Voir aussi le [transfert chiffré de notes](collaboration/README.md#copier-une-note-entre-les-espaces).
