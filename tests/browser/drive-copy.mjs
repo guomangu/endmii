@@ -103,7 +103,7 @@ async function ordinary(url,index){
   const response=await target.goto(url)
   assert((await response.body()).equals(index))
   await refused(target)
-  assert.equal(await target.locator('#drive-lab,.edit-copy,#copy-editor').count(),0)
+  assert.equal(await target.locator('#drive-lab,.edit-copy,#copy-editor,#team-open').count(),0)
   assert.deepEqual(requests.filter(path=>/^\/(?:lab\.js|documents\/)/.test(path)),[])
   assert.deepEqual(requests.filter(path=>path.startsWith('/app.js')),['/app.js'])
   await target.close()
@@ -129,6 +129,7 @@ try{
   await refused(page)
   assert.deepEqual(modules.sort(),['/app.js','/lab.js'])
   assert.equal(await page.locator('#drive-lab').count(),1)
+  assert.equal(await page.locator('#team-open').count(),0)
   assert.equal(await page.locator('.edit-copy').count(),2)
   assert.equal(await page.locator('.entry').filter({hasText:'Exclu.bin'}).locator('.edit-copy').count(),0)
   for(const version of [1,2]){

@@ -194,6 +194,14 @@ export async function driveFlow(drive,url,keys,restart){
     const restored=await openDoc(fresh)
     await login(restored,'reader')
     await checkText(restored)
+    phase='verrouillage du Drive'
+    await fresh.dispatchEvent('#lock','click')
+    await fresh.locator('#drive-team-panel').waitFor({state:'detached'})
+    await fresh.click('#reopen-1')
+    await fresh.click('#team-open')
+    await fresh.locator('#team-ticket').waitFor()
+    assert(!await fresh.isVisible('#team-content'))
+    assert.equal(await fresh.locator('#team-docs li').count(),0)
     assert(!fault)
     console.log('Chromium Drive et Axum · deux espaces, six documents, droits, refus, cloisonnement et reprise vérifiés')
   }catch(error){

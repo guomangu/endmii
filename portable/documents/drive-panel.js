@@ -214,3 +214,52 @@ export function editCopy(session,entry,isCurrent,onExport) {
   document.body.append(dialog)
   dialog.showModal()
 }
+
+// app.js only calls this hook for a registered synthetic owner.
+// The catalogue receives a version label and a liveness check, never a session.
+export function mountTeam(owner,isCurrent){
+  if(!document.querySelector('link[data-team-lab="v1"]'))return
+  const openTeam=document.createElement('button')
+  openTeam.type='button'
+  openTeam.id='team-open'
+  openTeam.textContent='Équipe'
+  document.getElementById('lock').before(openTeam)
+  const unmount=()=>{openTeam.remove();closeDialog?.()}
+  let closeDialog
+  openTeam.onclick=async()=>{
+    const controller=new AbortController()
+    const signal=controller.signal
+    const active=()=>!signal.aborted && openTeam.isConnected && isCurrent()
+    if(!active() || document.getElementById('drive-team-panel'))return
+    const dialog=document.createElement('dialog')
+    dialog.id='drive-team-panel'
+    dialog.setAttribute('aria-label','Espaces et documents de l’équipe')
+    const dismiss=document.createElement('button')
+    dismiss.type='button'
+    dismiss.id='team-dismiss'
+    dismiss.textContent='Retour au Drive'
+    dialog.append(dismiss)
+    const close=()=>{
+      if(signal.aborted)return
+      closeDialog=undefined
+      controller.abort()
+      dialog.close()
+      dialog.remove()
+    }
+    closeDialog=close
+    window.addEventListener('pagehide',close,{signal})
+    dialog.addEventListener('close',close,{signal})
+    dismiss.onclick=close
+    document.body.append(dialog)
+    dialog.showModal()
+    try{
+      const {installTeam}=await import('./drive-team.js')
+      if(!active())return close()
+      dialog.append(installTeam({owner,active,signal}))
+    }catch{
+      close()
+      openTeam.textContent='Équipe indisponible. Le Drive reste ouvert.'
+    }
+  }
+  return unmount
+}
