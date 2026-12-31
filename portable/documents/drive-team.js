@@ -2,7 +2,8 @@
 import {randomId,seal,unseal} from '../crypto.js'
 
 const hex=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)
-const roles=new Map([['admin','Administration'],['alice','Édition'],['bob','Édition'],['reader','Lecture seule']])
+const devices=['alice','bob','reader']
+const roles=new Map([['reader','Lecture seule'],['commenter','Commentaires'],['editor','Édition']])
 const decoder=new TextDecoder('utf-8',{fatal:true})
 function check(ok){
   if(!ok) throw Error('Données du laboratoire invalides')
@@ -35,11 +36,15 @@ async function directory(session,owner,{spaces,relay}){
     new URL(relay).origin===relay && relay!==location.origin)
   check(Array.isArray(spaces) && spaces.length<=12)
   const entries=new Map()
-  for(const {space,members,documents,label} of spaces){
+  for(const {space,members,documents,label,roles:access,epoch,retired} of spaces){
     session.signal.throwIfAborted()
     check(typeof space==='string' && /^s_[a-f0-9]{32}$/.test(space) && !entries.has(space))
-    check(Array.isArray(members) && members.includes('admin') && members.every(id=>roles.has(id)) &&
+    check(Array.isArray(members) && members.includes('admin') && members.every(id=>id==='admin' || devices.includes(id)) &&
       new Set(members).size===members.length)
+    check(Number.isInteger(epoch) && epoch>=1 && epoch<=12 && access?.admin==='admin')
+    check(Object.entries(access).every(([id,role])=>id==='admin' || (devices.includes(id) && roles.has(role))))
+    check(Array.isArray(retired) && retired.every(id=>devices.includes(id) && !Object.hasOwn(access,id)) &&
+      new Set(retired).size===retired.length && members.every(id=>Object.hasOwn(access,id) || retired.includes(id)))
     check(Array.isArray(documents) && documents.length<=64 &&
       new Set(documents.map(d=>d.slot)).size===documents.length)
     const name=await decode(session.key,label,context(owner,space,members))
@@ -49,7 +54,7 @@ async function directory(session,owner,{spaces,relay}){
       check(hex(doc) && !docs.has(doc) && Number.isInteger(slot) && slot>=1 && slot<=64)
       docs.set(doc,{slot,name:await decode(session.key,label,context(owner,space,members,doc))})
     }
-    entries.set(space,{name,members,docs})
+    entries.set(space,{name,members,docs,access,epoch,retired})
   }
   return {entries,relay}
 }
@@ -76,7 +81,7 @@ export function installTeam({owner,active,signal}){
         <form id="team-space-form" autocomplete="off">
           <label>Nom de l’espace<input id="team-space-name" required maxlength="96" spellcheck="false"></label>
           <fieldset><legend>Membres pour tous les documents</legend>
-            <small>admin gère l’espace. La liste reste fixe après création.</small>
+            <small>admin gère l’espace. Les droits s’appliquent à tout l’espace.</small>
             <label><input type="checkbox" id="team-alice">alice · Édition</label>
             <label><input type="checkbox" id="team-bob">bob · Édition</label>
             <label><input type="checkbox" id="team-reader">reader · Lecture seule</label>
@@ -87,6 +92,16 @@ export function installTeam({owner,active,signal}){
       <div id="team-directory">
         <label>Espace actif<select id="team-space" autocomplete="off"></select></label>
         <p id="team-members"></p>
+        <form id="team-rights" autocomplete="off">
+          <fieldset>
+            <legend>Gérer les accès</legend>
+            <label>Appareil<select id="team-target"></select></label>
+            <label>Accès souhaité<select id="team-role"></select></label>
+            <label><input type="checkbox" id="team-history">J’autorise l’accès à tout l’historique des documents existants.</label>
+            <small>Ce changement ferme les sessions de l’espace. Remettez les nouveaux kits à chaque membre actif. Un appareil retiré ne pourra pas revenir.</small>
+            <button id="team-change">Appliquer</button>
+          </fieldset>
+        </form>
         <form id="team-doc-form" autocomplete="off">
           <label>Nom du document<input id="team-doc-name" required maxlength="96" spellcheck="false"></label>
           <button class="primary" id="team-append">Créer un document</button>
@@ -98,6 +113,7 @@ export function installTeam({owner,active,signal}){
   const el=name=>panel.querySelector('#team-'+name)
   const ticket=el('ticket'),select=el('space'),status=el('status'),content=el('content')
   const lock=el('lock'),refresh=el('refresh')
+  const target=el('target'),role=el('role'),history=el('history'),change=el('change')
   let session
   const live=current=>current && session===current && !signal.aborted && !current.signal.aborted && active()
   function reset(message='Répertoire verrouillé.'){
@@ -106,6 +122,9 @@ export function installTeam({owner,active,signal}){
     select.replaceChildren()
     el('docs').replaceChildren()
     el('members').textContent=''
+    history.checked=false
+    target.replaceChildren()
+    role.replaceChildren()
     el('space-form').reset()
     el('doc-form').reset()
     ticket.value=''
@@ -123,7 +142,14 @@ export function installTeam({owner,active,signal}){
     const list=el('docs')
     list.replaceChildren()
     if(!entry)return
-    el('members').textContent=entry.members.map(id=>id+' · '+roles.get(id)).join(' / ')
+    const names=Object.entries(entry.access).map(([id,key])=>id+' · '+(roles.get(key)??'Administration'))
+    el('members').textContent='Époque '+entry.epoch+' — '+names.join(' / ')+
+      (entry.retired.length?' — Retirés : '+entry.retired.join(', '):'')+
+      (entry.epoch===12?' — Limite de changements atteinte.':'')
+    target.replaceChildren(...devices.filter(id=>!entry.retired.includes(id)).map(id=>
+      new Option(id+' · '+(roles.get(entry.access[id])??'Ajouter'),id)))
+    el('rights').hidden=!target.value || entry.epoch>=12
+    updateTarget()
     el('append').disabled=entry.docs.size>=64
     for(const [doc,{name,slot}] of entry.docs){
       const li=document.createElement('li')
@@ -136,12 +162,44 @@ export function installTeam({owner,active,signal}){
       open.href=session.relay+'/team-axum'
       open.onclick=event=>{if(!session || !live(session))event.preventDefault()}
       const code=document.createElement('code')
-      code.textContent=space+'/'+doc+'/<appareil>.json'
+      code.textContent=space+'/'+(entry.epoch>1?'epoch-'+entry.epoch+'/':'')+doc+'/<appareil>.json'
       li.append(heading,open,code)
       list.append(li)
     }
   }
   select.onchange=show
+  function updateTarget(){
+    const previous=session.entries.get(select.value).access[target.value]
+    role.replaceChildren(...Array.from(roles,([id,text])=>new Option(text,id)))
+    if(previous)role.add(new Option('Retirer définitivement','remove'))
+    role.value=previous??'reader'
+    history.checked=false
+    history.parentElement.hidden=!!previous
+    history.disabled=!!previous
+    updateChange()
+  }
+  function updateChange(){
+    const previous=session.entries.get(select.value).access[target.value]
+    change.disabled=previous?previous===role.value:!history.checked
+    change.textContent=!previous?'Ajouter l’appareil':role.value==='remove'?'Retirer l’appareil':'Modifier le rôle'
+  }
+  target.onchange=updateTarget
+  role.onchange=()=>{history.checked=false;updateChange()}
+  history.onchange=updateChange
+  el('rights').onsubmit=event=>{
+    event.preventDefault()
+    if(!live(session) || session.busy || change.disabled)return
+    const space=select.value,{access,epoch,name}=session.entries.get(space)
+    const id=target.value,next=role.value,adding=!access[id]
+    if(!id || (adding && (!history.checked || next==='remove')))return
+    const warning=adding?'Tout l’historique sera accessible.':next==='remove'?'Retrait définitif. Les copies déjà reçues restent lisibles.':''
+    if(!confirm(name+' · '+id+' · '+(roles.get(next)??'Retrait')+'\n'+warning+'\nRenouveler les kits de tout l’espace ?'))return
+    return run(session,async current=>{
+      const result=await post(current,{action:'change',space,epoch,target:id,role:next,history:adding})
+      check(live(current) && result.epoch===epoch+1)
+      return space
+    })
+  }
   async function post(current,body){
     check(live(current))
     const response=await fetch('/drive-team',{method:'POST',credentials:'omit',cache:'no-store',
@@ -208,9 +266,10 @@ export function installTeam({owner,active,signal}){
     event.preventDefault()
     return run(session,async current=>{
       const space=select.value,doc=randomId()
-      const scope=context(owner,space,current.entries.get(space).members,doc)
+      const {members,epoch}=current.entries.get(space)
+      const scope=context(owner,space,members,doc)
       const label=await encode(current.key,el('doc-name').value,scope)
-      const result=await post(current,{action:'append',space,doc,label})
+      const result=await post(current,{action:'append',space,doc,label,epoch})
       check(live(current) && result.doc===doc)
       el('doc-form').reset()
       return space

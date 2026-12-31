@@ -38,7 +38,9 @@ Le [client Drive](../app.js) appelle [mountTeam](drive-panel.js) après contrôl
 
 Dans la [recette locale Axum](../../collaboration/README.md#espaces-depuis-le-drive), ouvrir **Équipe** puis choisir le fichier d’accès du Drive actif, `drive-v1.json` ou `drive-v2.json`. Le [panneau](drive-team.js) utilise son ticket pour accéder au poste de confiance. La clé du fichier chiffre et déchiffre les noms dans le navigateur. Le contexte lie chaque nom au Drive, à l’espace, aux membres et, pour un document, à son identifiant. Les identifiants opaques, les membres et le nombre de documents restent visibles au relais.
 
-Créer un espace et choisir ses membres avant d’ajouter des documents vierges. **Ouvrir** lance [Équipe](../team/README.md) dans un autre onglet. Demander au poste de confiance le kit du document pour son appareil. **Verrouiller le répertoire** efface les noms du panneau et interrompt ses requêtes. Fermer séparément les sessions Équipe ouvertes. Réserver ce mode aux données fictives.
+Créer un espace et choisir ses membres avant d’ajouter des documents vierges. Dans **Gérer les accès**, choisir un appareil et son rôle. Pour un ajout, autoriser explicitement la lecture de tout l’historique. Après confirmation, remettre les nouveaux kits aux membres actifs. Les retraits sont définitifs pour cet espace et les copies antérieures restent lisibles. La limite est de douze époques. Les noms restent liés aux membres initiaux pour que les changements de droits ne les rendent pas illisibles.
+
+**Ouvrir** lance [Équipe](../team/README.md) dans un autre onglet. Demander au poste de confiance le kit du document pour son appareil. **Verrouiller le répertoire** efface les noms du panneau et interrompt ses requêtes. Fermer séparément les sessions Équipe ouvertes. Réserver ce mode aux données fictives.
 
 ## Copie depuis le Drive fictif
 

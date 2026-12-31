@@ -81,9 +81,12 @@ async function parse(file) {
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
   const drive=axum && typeof org==='string' && /^d_[a-f0-9]{32}$/.test(org)
   if(drive){
-    check(space==='s_'+org.slice(2) && epoch===1 && !joined && !selective && !configurable)
+    check(space==='s_'+org.slice(2) && Number.isInteger(epoch) && epoch>=1 && epoch<=12 && !joined && !selective && !configurable)
     check(Array.isArray(data.activeDevices) && data.activeDevices.every(id=>originalDevices.includes(id)))
-    devices=data.activeDevices
+    check(Array.isArray(authors) && authors.length<=originalDevices.length)
+    devices=authors.map(entry=>entry[0])
+    check(devices.every(id=>originalDevices.includes(id)) && data.activeDevices.every(id=>devices.includes(id)))
+    if(epoch===1)check(data.activeDevices.length===devices.length)
   }
   check((drive || org==='atelier') && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
   if (axum) {
@@ -98,7 +101,8 @@ async function parse(file) {
     check(members.every(id=>originalDevices.includes(id) || (joined && id==='guest')) && new Set(members).size===members.length)
     if(!drive) check(epoch===originalDevices.length-members.length+1+(joined?2:0))
   } else check(hex(token))
-  check(role===(directory.get(device)?.role ?? deviceRole(device)))
+  if(drive && epoch>1) check(device==='admin'?role==='admin':guestRole(role))
+  else check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
   check(Array.isArray(authors) && authors.length===devices.length)
   for (const entry of authors) {
