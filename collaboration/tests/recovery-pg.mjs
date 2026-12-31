@@ -94,9 +94,10 @@ export function dump(host,{freeze=false}={}){
   // The single remaining connection takes the final inventory. A restart
   // alone cannot reopen this disposable source after a planned handoff.
   const fence=freeze?`
-    ALTER DATABASE guuu ALLOW_CONNECTIONS false;
+\\! psql -X -w -q -h ${host} -p 5432 -U guuu -d postgres -c 'ALTER DATABASE guuu ALLOW_CONNECTIONS false'
     DO $$ BEGIN
-      IF EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
+      IF (SELECT datallowconn FROM pg_database WHERE datname=current_database())
+        OR EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
       THEN RAISE EXCEPTION 'other database session'; END IF;
     END $$;`:''
 
