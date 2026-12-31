@@ -66,29 +66,44 @@ function publicKeys(ids,pairs){
     return {device,key:Buffer.from(key.export({format:'jwk'}).x,'base64url').toString('hex')}
   })
 }
-function prepareDoc(room,doc,label){
-  const ring=()=>[[1,randomBytes(32).toString('base64')]]
-  return {doc,label,space:room.space,logins:keyPairs(room.members),keys:ring(),commentKeys:ring(),presenceKeys:ring()}
-}
-function issue(keys,room,state,slot){
-  const {space,members,signers}=room
-  const {doc,logins,keys:ring,commentKeys,presenceKeys}=state
-  const authors=members.map(id=>[id,createPublicKey(signers[id]).export({type:'spki',format:'pem'})])
-  const channels=[ring,commentKeys,presenceKeys]
-  for(const channel of channels){
-    const value=channel[0][1]
-    check(channel.length===1 && channel[0][0]===1 && Buffer.from(value,'base64').length===32 &&
-      Buffer.from(value,'base64').toString('base64')===value)
+const channels=['keys','commentKeys','presenceKeys']
+function prepareDoc(room,doc,label,previous){
+  function ring(name){
+    const values=previous?[...previous[name]]:[]
+    while(values.length<room.epoch)values.push([values.length+1,randomBytes(32).toString('base64')])
+    return values
   }
-  check(new Set(channels.map(c=>c[0][1])).size===3)
-  const parent=keys+'/'+space,final=parent+'/'+doc
+  return {doc,label,space:room.space,logins:keyPairs(room.members),keys:ring('keys'),commentKeys:ring('commentKeys'),presenceKeys:ring('presenceKeys')}
+}
+function material(room,state){
+  check(state.space===room.space && hex(state.doc))
+  const all=new Set()
+  for(const name of channels){
+    const ring=state[name]
+    check(ring.length===room.epoch)
+    for(const [i,entry] of ring.entries()){
+      const [version,value]=entry
+      check(entry.length===2 && version===i+1 && Buffer.from(value,'base64').length===32 &&
+        Buffer.from(value,'base64').toString('base64')===value && !all.has(value))
+      all.add(value)
+    }
+  }
+  check(equal(Object.keys(state.logins).sort(),[...room.members].sort()))
+}
+function issue(parent,room,state,slot){
+  const {space,members,signers,epoch,roles}=room
+  const {doc,logins,keys:ring,commentKeys,presenceKeys}=state
+  material(room,state)
+  const authors=devices.filter(id=>Object.hasOwn(signers,id)).map(id=>
+    [id,createPublicKey(signers[id]).export({type:'spki',format:'pem'})])
+  const final=parent+'/'+doc
   directory(parent,true)
   const exists=lstatSync(final,{throwIfNoEntry:false})
   const target=exists?final:mkdtempSync(parent+'/.preparing-')
   directory(target)
   for(const device of members){
-    const kit={org:'d_'+space.slice(2),space,doc,documentSlot:slot,epoch:1,device,
-      role:['alice','bob'].includes(device)?'editor':device,authors,activeDevices:members,
+    const kit={org:'d_'+space.slice(2),space,doc,documentSlot:slot,epoch,device,
+      role:roles[device],authors,activeDevices:members,
       privateKey:signers[device],loginPrivateKey:logins[device],keys:ring,commentKeys,presenceKeys}
     const path=target+'/'+device+'.json'
     if(exists)check(equal(read(path),kit))
@@ -100,11 +115,10 @@ function issue(keys,room,state,slot){
     check(!lstatSync(final,{throwIfNoEntry:false}))
     renameSync(target,final)
     sync(parent)
-    sync(keys)
   }
 }
 
-export function station(keys,provisionSecret,relay){
+export function station(keys,provisionSecret,relay,request=fetch){
   directory(keys)
   check(hex(provisionSecret))
   const cards=['v1','v2'].map(owner=>{
@@ -121,7 +135,7 @@ export function station(keys,provisionSecret,relay){
     const origin=relay()
     check(typeof origin==='string' && /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin))
     async function send(command){
-      const response=await fetch(origin+'/provision',{method:'POST',redirect:'error',
+      const response=await request(origin+'/provision',{method:'POST',redirect:'error',
         headers:{origin,'content-type':'application/json',authorization:'Bearer '+provisionSecret},
         signal:AbortSignal.timeout(10000),body:JSON.stringify({...command,owner})})
       check(response.ok && origin===relay())
@@ -131,47 +145,168 @@ export function station(keys,provisionSecret,relay){
     const root=keys+'/.station-'+owner
     directory(root,true)
     const {action,space,doc,label}=body
-    function load(id){
+    function initial(id){
       check(validSpace(id))
       const dir=root+'/'+id
       directory(dir)
       const room=read(dir+'/members.json')
       check(room.owner===owner && room.space===id && equal(members(room.members),room.members))
-      return room
+      const roles=Object.fromEntries(room.members.map(device=>
+        [device,['alice','bob'].includes(device)?'editor':device]))
+      return {...room,dir,epoch:1,roles}
+    }
+    function generation(base,epoch,roles,prepare){
+      const ids=members(Object.keys(roles))
+      const names=['admin','editor','reader','commenter']
+      check(roles.admin==='admin' && ids.every(id=>id==='admin'||names.indexOf(roles[id])>0))
+      check(Number.isInteger(epoch) && epoch>=1 && epoch<=12)
+      if(epoch===1){
+        check(equal(base.roles,roles))
+        return base
+      }
+      // Different abandoned proposals for one epoch must never share secrets.
+      const code=devices.map(id=>names.indexOf(roles[id])+1).join('')
+      const dir=base.dir+'/epoch-'+epoch+'-'+code
+      directory(dir,!!prepare)
+      const record=immutable(dir,'members.json',()=>{
+        check(prepare && prepare.epoch===epoch-1)
+        const added=ids.filter(id=>!Object.hasOwn(prepare.signers,id))
+        return {epoch,roles,space:base.space,signers:{...prepare.signers,...keyPairs(added)}}
+      })
+      check(record.epoch===epoch && record.space===base.space && equal(record.roles,roles))
+      check(ids.every(id=>Object.hasOwn(record.signers,id)))
+      sync(base.dir)
+      return {...base,...record,dir,members:ids}
+    }
+    function location(room){
+      const parent=keys+'/'+room.space
+      directory(parent,true)
+      return room.epoch===1?parent:parent+'/epoch-'+room.epoch
+    }
+    function loadDoc(room,entry){
+      const state=read(room.dir+'/'+entry.doc+'.json')
+      check(state.doc===entry.doc && state.label===entry.label)
+      material(room,state)
+      return state
     }
     async function append(room,state){
-      const {space,members}=room
+      const {space,members,epoch}=room
       const {doc,label,logins}=state
-      check(state.space===space && hex(doc))
+      material(room,state)
       ciphertext(label)
-      const result=await send({action:'append',space,doc,label,logins:publicKeys(members,logins)})
+      const result=await send({action:'append',space,epoch,doc,label,logins:publicKeys(members,logins)})
       check(fields(result,'doc,slot') && result.doc===doc && validSlot(result.slot))
-      issue(keys,room,state,result.slot)
+      issue(location(room),room,state,result.slot)
+      return result
+    }
+    function validateKeys(ids,pairs,remote){
+      const expected=publicKeys(ids,pairs).sort((a,b)=>a.device.localeCompare(b.device))
+      check(Array.isArray(remote) && remote.length===ids.length &&
+        equal([...remote].sort((a,b)=>a.device.localeCompare(b.device)),expected))
+    }
+    async function inventory(item){
+      check(fields(item,'documents,epoch,label,members,roles,signers,space'))
+      const base=initial(item.space)
+      const room=generation(base,item.epoch,item.roles)
+      check(item.label===room.label && equal(members(item.members),room.members))
+      validateKeys(room.members,room.signers,item.signers)
+      delete item.signers
+      ciphertext(item.label)
+      check(Array.isArray(item.documents) && item.documents.length<=64)
+      const records=item.documents.map(entry=>{
+        check(fields(entry,'doc,label,logins,slot') && hex(entry.doc) && validSlot(entry.slot))
+        ciphertext(entry.label)
+        const state=loadDoc(room,entry)
+        validateKeys(room.members,state.logins,entry.logins)
+        delete entry.logins
+        return state
+      })
+      const final=location(room)
+      const known=new Set(records.map(s=>s.doc))
+      check(known.size===records.length && new Set(item.documents.map(s=>s.slot)).size===records.length)
+      const rootDir=keys+'/'+item.space
+      for(const filename of readdirSync(rootDir)){
+        const epoch=/^epoch-([0-9]+)$/.exec(filename)
+        if(epoch)check(Number(epoch[1])<=room.epoch)
+        if(hex(filename))check(known.has(filename))
+      }
+      const previous=room.epoch<=2?rootDir:rootDir+'/epoch-'+(room.epoch-1)
+      directory(previous)
+      for(const path of new Set([previous,final])){
+        if(!lstatSync(path,{throwIfNoEntry:false}))continue
+        directory(path)
+        for(const name of readdirSync(path))if(hex(name))check(known.has(name))
+      }
+      // Publish a whole generation in one rename, after checking PG's roster.
+      const creating=room.epoch>1 && !lstatSync(final,{throwIfNoEntry:false})
+      const dest=creating?mkdtempSync(keys+'/'+item.space+'/.preparing-'):final
+      directory(dest)
+      for(const [i,state] of records.entries()){
+        const {slot}=item.documents[i]
+        if(!creating && !lstatSync(dest+'/'+state.doc,{throwIfNoEntry:false})){
+          check((await append(room,state)).slot===slot)
+        }else issue(dest,room,state,slot)
+      }
+      if(creating){
+        sync(dest)
+        check(!lstatSync(final,{throwIfNoEntry:false}))
+        renameSync(dest,final)
+        sync(keys+'/'+item.space)
+      }
+      item.members=base.members
+      item.retired=devices.filter(id=>Object.hasOwn(room.signers,id) && !room.members.includes(id))
+      return room
+    }
+    async function list(){
+      const result=await send({action:'list'})
+      check(fields(result,'spaces') && Array.isArray(result.spaces) && result.spaces.length<=12)
       return result
     }
     if(action==='list'){
       check(fields(body,'action'))
-      const list=await send({action})
-      check(fields(list,'spaces') && Array.isArray(list.spaces) && list.spaces.length<=12)
-      for(const item of list.spaces){
-        check(fields(item,'documents,label,members,space'))
-        const room=load(item.space)
-        check(item.label===room.label && equal(members(item.members),room.members))
-        ciphertext(item.label)
-        check(Array.isArray(item.documents) && item.documents.length<=64)
-        for(const entry of item.documents){
-          check(fields(entry,'doc,label,slot') && hex(entry.doc) && validSlot(entry.slot))
-          const state=read(root+'/'+item.space+'/'+entry.doc+'.json')
-          check(state.space===item.space && state.doc===entry.doc && entry.label===state.label)
-          ciphertext(entry.label)
-          // A committed grant may have lost its response before kit publication.
-          const path=keys+'/'+item.space+'/'+entry.doc
-          if(!lstatSync(path,{throwIfNoEntry:false})){
-            check((await append(room,state)).slot===entry.slot)
-          }else issue(keys,room,state,entry.slot)
+      const result=await list()
+      for(const item of result.spaces)await inventory(item)
+      return {...result,relay:origin}
+    }
+    if(action==='append' || action==='change'){
+      const {epoch,target,role,history}=body
+      check(validSpace(space) && Number.isInteger(epoch))
+      const item=(await list()).spaces.find(s=>s.space===space)
+      check(item && item.epoch===epoch)
+      const room=await inventory(item)
+      if(action==='append'){
+        check(fields(body,'action,doc,epoch,label,space') && hex(doc))
+        ciphertext(label)
+        if(!lstatSync(room.dir+'/'+doc+'.json',{throwIfNoEntry:false})){
+          check(readdirSync(room.dir).filter(n=>/^[0-9a-f]{64}\.json$/.test(n)).length<64)
         }
+        const state=immutable(room.dir,doc+'.json',()=>prepareDoc(room,doc,label))
+        check(state.doc===doc && state.label===label)
+        return append(room,state)
       }
-      return {...list,relay:origin}
+      check(fields(body,'action,epoch,history,role,space,target') && epoch<12)
+      check(devices.includes(target) && target!=='admin' && !item.retired.includes(target))
+      check(['reader','commenter','editor','remove'].includes(role))
+      const added=!room.members.includes(target)
+      check(history===added && !(added && role==='remove') && role!==room.roles[target])
+      const roles={...room.roles,[target]:role}
+      if(role==='remove')delete roles[target]
+      const next=generation(initial(space),epoch+1,roles,room)
+      const documents=item.documents.map(entry=>{
+        const old=loadDoc(room,entry)
+        const state=immutable(next.dir,entry.doc+'.json',()=>prepareDoc(next,entry.doc,entry.label,old))
+        material(next,state)
+        check(state.doc===entry.doc && state.label===entry.label)
+        for(const name of channels)check(equal(state[name].slice(0,-1),old[name]))
+        return {doc:entry.doc,logins:publicKeys(next.members,state.logins)}
+      })
+      const result=await send({action,space,epoch,target,role,history,
+        members:publicKeys(next.members,next.signers),documents})
+      check(fields(result,'epoch') && result.epoch===next.epoch)
+      const committed=(await list()).spaces.find(s=>s.space===space)
+      check(committed && committed.epoch===next.epoch && equal(committed.roles,roles))
+      await inventory(committed)
+      return result
     }
     check(validSpace(space))
     ciphertext(label)
@@ -188,12 +323,7 @@ export function station(keys,provisionSecret,relay){
       check(fields(result,'space') && result.space===space)
       return result
     }
-    check(action==='append' && fields(body,'action,doc,label,space') && hex(doc))
-    const room=load(space)
-    if(!lstatSync(dir+'/'+doc+'.json',{throwIfNoEntry:false}))check(readdirSync(dir).length<65)
-    const state=immutable(dir,doc+'.json',()=>prepareDoc(room,doc,label))
-    check(state.doc===doc && state.label===label)
-    return append(room,state)
+    check(false)
   }
   // Serialize commands, including lost-response recovery, on the private node.
   let tail=Promise.resolve(),pending=0
