@@ -49,7 +49,7 @@ export async function driveFlow(drive,url,keys,restart){
     assert(await editor.evaluate(()=>!window.opener && !document.referrer))
     return editor
   }
-  async function login(p,id,subject=id){
+  async function login(p,id,subject=id,slot=5){
     await p.setInputFiles('#kit',kit(id))
     const [popup]=await Promise.all([p.context().waitForEvent('page'),p.click('#oidc-login')])
     const response=p.waitForResponse(url+'/login/finish')
@@ -62,9 +62,9 @@ export async function driveFlow(drive,url,keys,restart){
       return
     }
     assert.equal(result.status(),200)
-    assert.equal((await result.json()).documentSlot,5)
+    assert.equal((await result.json()).documentSlot,slot)
     await p.locator('#editor').waitFor()
-    assert.equal(await p.inputValue('#document-slot'),'5')
+    assert.equal(await p.inputValue('#document-slot'),String(slot))
     assert.equal(await p.isEditable('#editor'),id!=='reader')
   }
   async function denied(origin,token,data){
@@ -124,9 +124,53 @@ export async function driveFlow(drive,url,keys,restart){
     await login(alice,'alice')
     const reader=await profile(url+'/team-axum')
     await login(reader,'reader')
+    const firstWrite=alice.waitForRequest(url+'/append')
     await alice.fill('#editor',text)
     await checkText(reader)
     assert(posts>0)
+    phase='second espace et conflit de création'
+    const authorization=await (await firstWrite).headerValue('authorization')
+    assert(authorization)
+    const first={space,doc,identity:read(kit('alice')).privateKey}
+    await p.fill('#team-space-name',room+' bis')
+    await p.check('#team-alice')
+    await p.click('#team-create')
+    await ready(p,'Prêt · 2')
+    space=await p.inputValue('#team-space')
+    assert.notEqual(first.space,space)
+    const append=p.waitForRequest(r=>r.url()===drive+'/drive-team'&&r.postDataJSON().action==='append')
+    await p.fill('#team-doc-name',title+' 5')
+    await p.click('#team-append')
+    await row(p).waitFor()
+    const body=(await append).postDataJSON()
+    doc=body.doc
+    const issued=readFileSync(kit('alice'))
+    assert(read(kit('alice')).privateKey!==first.identity)
+    const corrupt=Buffer.from(body.label,'base64')
+    corrupt[0]^=1
+    const headers={origin:drive,authorization:'Bearer '+card.ticket}
+    const [same]=await Promise.all([
+      p.request.post(drive+'/drive-team',{headers,data:body}),
+      denied(drive,card.ticket,{...body,label:corrupt.toString('base64')})
+    ])
+    assert.equal(same.status(),200)
+    assert.deepEqual(await same.json(),{doc,slot:1})
+    assert(issued.equals(readFileSync(kit('alice'))))
+    phase='même sujet entre organisations'
+    const second=await openDoc(p)
+    await login(second,'alice','alice',1)
+    const write=second.waitForResponse(r=>r.url()===url+'/append' && r.ok())
+    await second.fill('#editor',text+' bis')
+    const signed=(await write).request().postDataJSON()
+    const pull=(await second.waitForRequest(url+'/pull')).postDataJSON()
+    for(const [route,data] of [['pull',pull],['append',signed]]){
+      assert(data.org==='d_'+space.slice(2) && data.space===space && data.doc===doc)
+      const rejected=await alice.request.post(url+'/'+route,{headers:{origin:url,authorization},data})
+      assert.equal(rejected.status(),401)
+    }
+    await checkText(reader)
+    space=first.space
+    doc=first.doc
     phase='isolation des Drives'
     await p.click('#team-lock')
     assert.equal(await p.locator('#team-docs li').count(),0)
@@ -142,6 +186,8 @@ export async function driveFlow(drive,url,keys,restart){
     const fresh=await openDrive()
     await fresh.setInputFiles('#team-ticket',ticket(1))
     await ready(fresh)
+    assert.equal(await fresh.locator('#team-space option').count(),2)
+    await fresh.selectOption('#team-space',space)
     assert.equal(await fresh.locator('#team-space option:checked').textContent(),room)
     assert.equal(await fresh.locator('#team-docs li').count(),5)
     assert((await row(fresh).locator('code').textContent()).startsWith(space+'/'+doc+'/'))
@@ -149,7 +195,7 @@ export async function driveFlow(drive,url,keys,restart){
     await login(restored,'reader')
     await checkText(restored)
     assert(!fault)
-    console.log('Chromium Drive et Axum · espace, cinq documents, droits, refus, cloisonnement et reprise vérifiés')
+    console.log('Chromium Drive et Axum · deux espaces, six documents, droits, refus, cloisonnement et reprise vérifiés')
   }catch(error){
     const line=error.stack?.match(/drive-flow\.mjs:(\d+)/)?.[1]
     throw Error('Échec Drive et Axum ('+phase+', ligne '+(line??'?')+')')
