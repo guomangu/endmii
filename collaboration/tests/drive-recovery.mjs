@@ -85,5 +85,62 @@ export async function recovery(keys,secret,relay){
   await assert.rejects(resumed(ticket,command))
   await find(resumed)
   for(const [i,id] of docs.entries())assert(copies[i].equals(readFileSync(kit(id,'bob'))))
+  await lifecycle(keys,secret,relay,ticket,space,docs[0])
   console.log('Drive · panne avant écriture, refus, course SQL, accusé perdu et reprise vérifiés')
+}
+
+// Two commands with one revision must not both succeed, even if they reach
+// PostgreSQL before either workstation has seen the other response.
+async function lifecycle(keys,secret,relay,ticket,space,doc){
+  const metadata=()=>randomBytes(64).toString('base64')
+  const manage={action:'manage',space,epoch:2,doc,revision:1,operation:'rename',metadata:metadata()}
+  let raced=false,lost=false
+  const send=station(keys,secret,relay,async(url,init)=>{
+    const data=JSON.parse(init.body)
+    if(data.action!=='manage')return fetch(url,init)
+    const mutate=patch=>fetch(url,{...init,body:JSON.stringify({...data,...patch})})
+    for(const patch of [{owner:'v1'},{revision:0},{epoch:10},{operation:'erase'}]){
+      const rejected=await mutate(patch)
+      assert([400,403,409,422].includes(rejected.status))
+      await rejected.body?.cancel()
+    }
+    if(data.operation==='rename'){
+      const results=await Promise.all([mutate({}),mutate({operation:'move',metadata:metadata()})])
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+      raced=true
+      return results.find(r=>r.ok)
+    }
+    if(data.operation==='restore'){
+      const invalid=await mutate({documents:[]})
+      assert([400,403,409,422].includes(invalid.status))
+      const committed=await mutate({})
+      assert.equal(committed.status,200)
+      await committed.body?.cancel()
+      lost=true
+      throw Error('Accusé de restauration perdu')
+    }
+    return mutate({})
+  })
+  const read=async service=>{
+    const result=await service(ticket,{action:'list'})
+    return result.spaces.find(s=>s.space===space).documents.find(d=>d.doc===doc)
+  }
+  await send(ticket,manage)
+  assert(raced)
+  assert.equal((await read(send)).revision,2)
+  await assert.rejects(send(ticket,manage))
+  const trash={...manage,revision:2,operation:'trash',metadata:null}
+  await send(ticket,trash)
+  assert.equal((await read(send)).trashed,true)
+  await assert.rejects(send(ticket,{...manage,revision:3}))
+  const restore={...trash,revision:3,operation:'restore'}
+  await assert.rejects(send(ticket,restore))
+  assert(lost)
+  const next=station(keys,secret,relay)
+  const restored=await read(next)
+  assert.equal(restored.revision,4)
+  assert.equal(restored.trashed,false)
+  await assert.rejects(next(ticket,restore))
+  assert(existsSync(join(keys,space,'epoch-3',doc,'admin.json')))
+  console.log('Catalogue Drive · CAS entre postes, corbeille et reprise après perte de la réponse vérifiés')
 }

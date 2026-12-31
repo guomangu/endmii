@@ -71,7 +71,7 @@ export async function driveFlow(drive,url,keys,restart){
   }
   async function denied(origin,token,data){
     const result=await fetch(drive+'/drive-team',{method:'POST',redirect:'error',
-      headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},
+      headers:{origin,'x-guuu-catalog':'2',authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify(data)})
     assert.equal(result.status,403)
     await result.body?.cancel()
@@ -79,6 +79,11 @@ export async function driveFlow(drive,url,keys,restart){
   const checkText=(p,expected=text)=>p.waitForFunction(value=>document.querySelector('#editor').value===value,expected)
   try{
     assert.notEqual(card.ticket,other.ticket)
+    const outdated=await fetch(drive+'/drive-team',{method:'POST',redirect:'error',
+      headers:{origin:drive,authorization:'Bearer '+card.ticket,'content-type':'application/json'},
+      body:JSON.stringify({action:'list'})})
+    assert.equal(outdated.status,426)
+    assert.match(await outdated.text(),/obsolète/)
     await denied(url,card.ticket,{action:'list'})
     await denied(drive,'0'.repeat(64),{action:'list'})
     await denied(drive,card.ticket,{action:'list',owner:'v2'})
@@ -150,7 +155,7 @@ export async function driveFlow(drive,url,keys,restart){
     assert(read(kit('alice')).privateKey!==first.identity)
     const corrupt=Buffer.from(body.label,'base64')
     corrupt[0]^=1
-    const headers={origin:drive,authorization:'Bearer '+card.ticket}
+    const headers={origin:drive,'x-guuu-catalog':'2',authorization:'Bearer '+card.ticket}
     const [same]=await Promise.all([
       p.request.post(drive+'/drive-team',{headers,data:body}),
       denied(drive,card.ticket,{...body,label:corrupt.toString('base64')})
