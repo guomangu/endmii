@@ -37,6 +37,10 @@ async function restoreState(target,s3,{dump:state,objects:blobs},verify){
   await restore(target,state)
   const fresh=await dump(target)
   assert(JSON.stringify(fresh)===JSON.stringify(state),'Relecture PostgreSQL divergente')
+  const result=spawnSync('psql',['-X','-w','-At','-h',target,'-p','5432','-U','guuu','-d','guuu','-c',
+    'SELECT (SELECT count(*) FROM sessions),(SELECT count(*) FROM invitations)'],
+    {encoding:'utf8',timeout:10000,env:{PATH:process.env.PATH,LD_LIBRARY_PATH:process.env.LD_LIBRARY_PATH}})
+  assert(result.status===0 && result.stdout.trim()==='0|0','Accès transitoires restaurés')
   const copied=await captureObjects(s3,fresh)
   assert(JSON.stringify(copied)===JSON.stringify(blobs),'Relecture objets divergente')
 }
@@ -47,6 +51,16 @@ export function recover(target,s3,authority,file,open){
     return open()
   })
 }
+export async function freezeSource(host,s3,authority){
+  const last=await dump(host,{freeze:true})
+  assert.throws(()=>dump(host))
+  const stopped=spawnSync('pg_ctl',['-D',host+'/data','-m','fast','-w','stop'],{stdio:'ignore',timeout:30000})
+  assert(stopped.status===0 && !existsSync(host+'/data/postmaster.pid'))
+  await s3.close()
+  await witness(authority,last,{frozen:true})
+  return last
+}
+
 export async function exerciseRecovery({host,s3,sql,privateValues,confidential,replay}){
   const dir=mkdtempSync('/tmp/guuu-trust-')
   const authority=dir+'/authority',file=dir+'/current.guuu',old=dir+'/before.guuu'
@@ -64,12 +78,7 @@ export async function exerciseRecovery({host,s3,sql,privateValues,confidential,r
     const counts=await checkpoint(host,s3,authority,file)
     assert(counts.rows>0 && counts.blobs===2)
     assert.equal(counts.rows,Number(sql('SELECT count(*) FROM messages')))
-    const last=await dump(host,{freeze:true})
-    assert.throws(()=>dump(host))
-    const stopped=spawnSync('pg_ctl',['-D',host+'/data','-m','fast','-w','stop'],{stdio:'ignore',timeout:30000})
-    assert(stopped.status===0 && !existsSync(host+'/data/postmaster.pid'))
-    await s3.close()
-    await witness(authority,last,{frozen:true})
+    const last=await freezeSource(host,s3,authority)
     const since=performance.now()
     await assert.rejects(async()=>readArchive(authority,old))
     await assert.rejects(async()=>witness(authority,previous.dump))
