@@ -158,6 +158,6 @@ export async function profiles(structured=false,empty=false){
     server.close()
     server.closeAllConnections()
     await closed
-    rmSync(keys,{recursive:true})
+    rmSync(keys,{recursive:true,force:true})
   }}
 }
