@@ -65,6 +65,23 @@ export async function recovery(keys,secret,relay){
   assert.equal(current.roles.bob,'reader')
   assert(!JSON.stringify(current).includes('logins'))
   const copies=docs.map(id=>readFileSync(kit(id,'bob')))
+  // The added device gets old content only after consent. It must never
+  // inherit another device's signing or login identity.
+  const fresh=new Set()
+  for(const [i,id] of docs.entries()){
+    const old=JSON.parse(readFileSync(join(keys,space,id,'admin.json')))
+    const admin=JSON.parse(readFileSync(kit(id,'admin')))
+    const bob=JSON.parse(copies[i])
+    assert(admin.privateKey===old.privateKey && admin.privateKey!==bob.privateKey)
+    assert(admin.loginPrivateKey!==old.loginPrivateKey && admin.loginPrivateKey!==bob.loginPrivateKey)
+    for(const ring of ['keys','commentKeys','presenceKeys']){
+      assert(admin[ring][0][1]===old[ring][0][1] && bob[ring][0][1]===old[ring][0][1])
+      const next=admin[ring][1][1]
+      assert(next===bob[ring][1][1] && next!==old[ring][0][1] && !fresh.has(next))
+      fresh.add(next)
+    }
+  }
+  await assert.rejects(resumed(ticket,{action:'append',epoch:1,space,doc:doc(),label:label()}))
   await assert.rejects(resumed(ticket,command))
   await find(resumed)
   for(const [i,id] of docs.entries())assert(copies[i].equals(readFileSync(kit(id,'bob'))))
