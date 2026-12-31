@@ -1,6 +1,6 @@
 # Roadmap — endmii
 
-_Dernière mise à jour : 2026-12-31T01:34:06+01:00_
+_Dernière mise à jour : 2026-12-31T01:42:24+01:00_
 
 Cette page contient uniquement les objectifs ouverts. L'historique détaillé se consulte dans Git.
 
@@ -50,5 +50,5 @@ Cette page contient uniquement les objectifs ouverts. L'historique détaillé se
   - Aucun environnement OIDC/MFA, PostgreSQL et S3 de qualification fourni. Reprendre avec identités fictives et infrastructure isolée autorisée, vérifier distribution des clés et réconciliation des droits avant activation.
 - [-] **Cloud · Qualification des distributions** (`BLOCKED` — 2026-12-30T18:54:12+01:00)
   - Appareils Windows et Android, BrowserOS et chaîne de signature non disponibles. Reprendre sur installations autorisées avec la recette tests/CLOUD_QUALIFICATION.md et une revue indépendante.
-- [ ] **Cloud · Cycle de vie des documents collaboratifs du Drive** (`IN_PROGRESS` — 2026-12-31T01:34:06+01:00)
-  - Renommer, déplacer, supprimer et restaurer par révision attendue. Interdire la résurrection par écriture tardive, gérer éditions concurrentes et anciens clients, copie si autorisée.
+- [ ] **Cloud · Charge mixte du Drive sous Chromium** (`IN_PROGRESS` — 2026-12-31T01:42:24+01:00)
+  - Mesurer avec et sans coédition les transferts de 1 Gio et 1 024 fichiers de 1 Mio, lecture vidéo, téléchargement, pause, ajout et reprise après fermeture de l’onglet coordinateur sur stockage synthétique. Comparer mémoire, interruptions, requêtes et p95.
