@@ -500,7 +500,15 @@ export function teamClient({org,space,doc,device,epoch=1,generation=1,token,keys
       check(task && !task.archived && positive(data.revision))
       if(task.revision!==data.revision)
         throw Object.assign(Error('Cette tâche a changé. Vérifiez la nouvelle version.'),{code:'TASK_CONFLICT',status:409})
-      const link=data.link===null ? null : validateTaskLink(data.link)
+      let link=null
+      if(data.link!==null){
+        if(/^d_[a-f0-9]{32}$/.test(org)){
+          check(data.link && Object.keys(data.link).sort().join(',')==='digest,domain' &&
+            data.link.domain==='local-file-sha256-v1' && typeof data.link.digest==='string' &&
+            /^[a-f0-9]{64}$/.test(data.link.digest))
+          link={domain:data.link.domain,digest:data.link.digest}
+        }else link=validateTaskLink(data.link)
+      }
       const previous=taskLinks.get(task.id)
       const cost=value=>value ? sizeOf([task.id,value])+1 : 0
       const extra=cost(link)-cost(previous)
