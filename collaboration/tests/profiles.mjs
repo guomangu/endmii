@@ -90,7 +90,7 @@ function provision(host,keys,issuer,fixtures){
   }finally{rmSync(stage,{recursive:true})}
 }
 
-export async function profiles(structured=false){
+export async function profiles(structured=false,empty=false){
   const signer=generateKeyPairSync('rsa',{modulusLength:2048})
   const jwks={keys:[{...signer.publicKey.export({format:'jwk'}),kid:'local',use:'sig',alg:'RS256'}]}
   const codes=new Map()
@@ -144,7 +144,10 @@ export async function profiles(structured=false){
   await once(server,'listening')
   issuer='http://127.0.0.1:'+server.address().port
   const keys=process.env.PGHOST+'/profile-kits'
-  try{provision(process.env.PGHOST,keys,issuer,structured?['rich','project','pdf','transfer-text','transfer-rich']:[])}catch(error){server.close();throw error}
+  try{
+    if(empty)mkdirSync(keys,{mode:0o700})
+    else provision(process.env.PGHOST,keys,issuer,structured?['rich','project','pdf','transfer-text','transfer-rich']:[])
+  }catch(error){server.close();throw error}
   return {issuer,jwks,keys,bind(url){
     assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
     codes.clear()

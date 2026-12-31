@@ -3,12 +3,12 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 umask 077
-unset GUUU_S3_ENDPOINT GUUU_S3_ACCESS GUUU_S3_SECRET GUUU_OIDC_ISSUER GUUU_OIDC_JWKS GUUU_TEAM_ASSETS
+unset GUUU_DRIVE_PROVISION GUUU_S3_ENDPOINT GUUU_S3_ACCESS GUUU_S3_SECRET GUUU_OIDC_ISSUER GUUU_OIDC_JWKS GUUU_TEAM_ASSETS
 for name in "${!PG@}"; do unset "$name"; done
 export TMPDIR=/tmp
 [[ $(postgres --version) == *" 18."* ]] || { echo "PostgreSQL 18 requis" >&2; exit 1; }
 cargo fmt --check
-[[ $# == 0 || ( $# == 1 && ( $1 == --editor || $1 == --load || $1 == --notes || $1 == --notes-long ) ) ]] || exit 2
+[[ $# == 0 || ( $# == 1 && ( $1 == --editor || $1 == --drive || $1 == --drive-test || $1 == --load || $1 == --notes || $1 == --notes-long ) ) ]] || exit 2
 cargo test --locked --lib
 cargo clippy --locked --all-targets -- -D warnings
 
@@ -63,8 +63,13 @@ sql -f migrations/006.sql
 sql -f migrations/007.sql
 sql -f migrations/008.sql
 sql -f migrations/009.sql
+sql -f migrations/010.sql
 target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
 cargo build --profile pilot --locked --bin guuu-collaboration
+if [[ ${1:-} == --drive || ${1:-} == --drive-test ]]; then
+    node tests/editor.mjs "$target/pilot/guuu-collaboration" "$1"
+    exit 0
+fi
 if [[ ${1:-} == --editor ]]; then
     node tests/editor.mjs "$target/pilot/guuu-collaboration" --manual
     exit 0
@@ -94,3 +99,4 @@ printf %s "$GUUU_CHECK_ID" > "$root/restart-id"
 GUUU_CHECK_ID="$GUUU_CHECK_ID" node tests/http.mjs "$target/pilot/guuu-collaboration"
 node tests/oidc.mjs "$target/pilot/guuu-collaboration"
 node tests/editor.mjs "$target/pilot/guuu-collaboration"
+node tests/editor.mjs "$target/pilot/guuu-collaboration" --drive-test
