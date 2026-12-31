@@ -3,7 +3,7 @@ import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createInterface} from 'node:readline'
-import {mkdir,copyFile,writeFile} from 'node:fs/promises'
+import {mkdir,copyFile,writeFile,rm} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
@@ -91,3 +91,4 @@ try{
 }finally{
   try{await lab?.close()}finally{try{await stop()}finally{await profile.close()}}
 }
+await rm(ui,{recursive:true})
