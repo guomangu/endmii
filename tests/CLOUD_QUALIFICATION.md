@@ -12,6 +12,29 @@ Le simulateur de stockage et les POST du relais ajoutent 25 ms dans chaque sens 
 
 Le WebM VP8 320 × 180 de 20 secondes est lu depuis le Drive puis bouclé en mémoire. Le compteur regroupe les événements waiting et stalled après démarrage, y compris lors du bouclage. Un téléchargement distinct de 4 Mio + 64 Kio est répété et contrôlé par SHA-256 pendant les imports. Ce test ne mesure ni un flux vidéo long à débit contraint ni la récupération après arrêt de tout le navigateur. Le transport simulé remplace les requêtes S3 signées. Le parcours teste la file et le moteur du Drive, sans automatiser les gestes de son interface. Les essais sur fournisseur réel, PWA installée, WebKitGTK et appareils physiques restent ouverts.
 
+### Résultats du 31 décembre 2026
+
+Une passe complète par condition sur la même machine. La référence sans éditeur provient de `0571759`. Le premier essai avec éditeurs a échoué au contrôle des publications. Un essai ciblé a reproduit 13 refus HTTP 409 de création d’instantané pour 45 publications acquittées. Le relais refuse les instantanés concurrents de même frontière ou déjà dépassés. Le banc compte séparément ces seuls refus sur `/snapshot`, impose un acquittement par ajout et vérifie le texte avec un troisième profil lecteur. La passe avec éditeurs a ensuite été exécutée intégralement avec `--full --team-only` sur `ef0488d`. Les mesures du Drive restent identiques dans les deux versions du banc.
+
+| Mesure | Sans éditeur | Avec deux éditeurs |
+|---|---:|---:|
+| Durée en secondes | 328,841 | 345,963 |
+| Débit utile en Mio/s | 6,23 | 5,92 |
+| Reprise après pause à 4 Mio, en ms | 1 287 | 1 283 |
+| Pic RSS cumulé en Mio | 865 | 1 204 |
+| GET / PUT / LIST | 1 134 / 2 305 / 2 | 1 134 / 2 305 / 2 |
+| p95 GET / PUT / LIST en ms | 52,8 / 64,7 / 51,1 | 53,6 / 66,4 / 52,1 |
+| Erreurs de stockage | 0 | 0 |
+| Unités fictives hors LIST | 24 184 | 24 184 |
+| Téléchargements intègres | 566 | 566 |
+| Épisodes d’attente vidéo | 16 | 17 |
+| Images décodées / perdues | 7 864 / 0 | 8 254 / 0 |
+| Fichiers relus sans différence | 1 025 | 1 025 |
+
+Chaque passe a restitué les 2 147 483 648 octets sans doublon. Les attentes correspondent en nombre aux boucles de 20 s. Le compteur ne permet pas de les attribuer à une panne réseau. Le pic mesuré augmente de 339 Mio et le débit baisse d’environ 5 %. Ces mesures isolées ne suffisent pas à prouver une causalité. Un premier seuil de surveillance de 1 500 Mio pour cette somme RSS sur ce poste laisse environ 25 % de marge. Il ne s’applique pas au mobile.
+
+**Latence hors cible.** Pour 146 tours, les 292 insertions et le texte initial donnent 293 publications acquittées, avec 74 conflits d’instantanés et aucune perte à la relecture indépendante. Les p95 de 954 ms en local et 4 342 ms à distance dépassent les objectifs de 50 et 500 ms. La mesure locale inclut le pilotage interprocessus et la lecture du champ, sans isoler le rendu graphique. L’interface interroge normalement le relais toutes les 750 ms. Ces résultats ne permettent donc pas de qualifier la réactivité du client sous charge.
+
 ## Charge de coédition
 
 Essai du 30 décembre 2026 sur Linux x86-64, Node 22.23.4, Yjs 13.6.33, SQLite intégré à Node. Révision mesurée `283cecac16dd6434c973b93e8e11024f6fffed32c741de7b260de3739bb70681`. Chaque scénario du [banc](team/load.mjs) crée un nouveau document sur un relais HTTP de boucle locale et une nouvelle base temporaire. Les éditeurs et le relais partagent un processus. Le lecteur final repart de zéro.
