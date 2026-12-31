@@ -12,13 +12,19 @@ const validSpace=value=>typeof value==='string' && /^s_[a-f0-9]{32}$/.test(value
 const validSlot=value=>Number.isInteger(value) && value>=1 && value<=64
 const fields=(value,names)=>value && Object.getPrototypeOf(value)===Object.prototype &&
   Object.keys(value).sort().join(',')===names
+class Conflict extends Error{
+  constructor(){
+    super('Révision ou époque obsolète')
+    this.code='CONFLICT'
+  }
+}
 function check(ok){
   if(!ok)throw Error('Provisionnement local refusé')
 }
-function ciphertext(label){
-  check(typeof label==='string' && label.length<=684)
+function ciphertext(label,max=512){
+  check(typeof label==='string' && label.length<=4*Math.ceil(max/3))
   const bytes=Buffer.from(label,'base64')
-  check(bytes.length>=29 && bytes.length<=512 && bytes.toString('base64')===label)
+  check(bytes.length>=29 && bytes.length<=max && bytes.toString('base64')===label)
 }
 function members(input){
   check(Array.isArray(input) && input.length<=devices.length && input.includes('admin'))
@@ -144,7 +150,9 @@ export function station(keys,provisionSecret,relay,request=fetch){
       const response=await request(origin+'/provision',{method:'POST',redirect:'error',
         headers:{origin,'content-type':'application/json',authorization:'Bearer '+provisionSecret},
         signal:AbortSignal.timeout(10000),body:JSON.stringify({...command,owner})})
-      check(response.ok && origin===relay())
+      check(origin===relay())
+      if(response.status===409)throw new Conflict()
+      check(response.ok)
       return response.json()
     }
     directory(keys)
@@ -220,13 +228,16 @@ export function station(keys,provisionSecret,relay,request=fetch){
       ciphertext(item.label)
       check(Array.isArray(item.documents) && item.documents.length<=64)
       const records=item.documents.map(entry=>{
-        check(fields(entry,'doc,label,logins,slot') && hex(entry.doc) && validSlot(entry.slot))
+        check(fields(entry,'doc,label,logins,metadata,revision,slot,trashed') && hex(entry.doc) && validSlot(entry.slot))
+        check(typeof entry.trashed==='boolean' && Number.isSafeInteger(entry.revision) && entry.revision>=1)
+        if(entry.metadata!==null)ciphertext(entry.metadata,1024)
         ciphertext(entry.label)
         const state=loadDoc(room,entry)
         validateKeys(room.members,state.logins,entry.logins)
         delete entry.logins
         return state
       })
+      check(room.epoch+item.documents.filter(d=>d.trashed).length<=12)
       const final=location(room)
       const known=new Set(records.map(s=>s.doc))
       check(known.size===records.length && new Set(item.documents.map(s=>s.slot)).size===records.length)
@@ -274,10 +285,11 @@ export function station(keys,provisionSecret,relay,request=fetch){
       for(const item of result.spaces)await inventory(item)
       return {...result,relay:origin}
     }
-    if(action==='append' || action==='change'){
+    if(['append','change','manage'].includes(action)){
       const {epoch,target,role,history}=body
       check(validSpace(space) && Number.isInteger(epoch))
       const item=(await list()).spaces.find(s=>s.space===space)
+      if(action==='manage' && item && item.epoch!==epoch)throw new Conflict()
       check(item && item.epoch===epoch)
       const room=await inventory(item)
       if(action==='append'){
@@ -290,13 +302,37 @@ export function station(keys,provisionSecret,relay,request=fetch){
         check(state.doc===doc && state.label===label)
         return append(room,state)
       }
-      check(fields(body,'action,epoch,history,role,space,target') && epoch<12)
-      check(devices.includes(target) && target!=='admin' && !item.retired.includes(target))
-      check(['reader','commenter','editor','remove'].includes(role))
-      const added=!room.members.includes(target)
-      check(history===added && !(added && role==='remove') && role!==room.roles[target])
-      const roles={...room.roles,[target]:role}
-      if(role==='remove')delete roles[target]
+      const reserved=item.documents.filter(d=>d.trashed).length
+      const roles={...room.roles}
+      let command
+      if(action==='manage'){
+        const {revision,operation,metadata}=body
+        check(fields(body,'action,doc,epoch,metadata,operation,revision,space') && hex(doc))
+        const entry=item.documents.find(d=>d.doc===doc)
+        check(entry && Number.isSafeInteger(revision) && Number.isSafeInteger(revision+1))
+        if(entry.revision!==revision)throw new Conflict()
+        check(['rename','move','trash','restore'].includes(operation))
+        check(entry.trashed===(operation==='restore'))
+        if(operation==='rename' || operation==='move')ciphertext(metadata,1024)
+        else check(metadata===null)
+        command={action,space,epoch,doc,revision,operation,metadata}
+        if(operation!=='restore'){
+          if(operation==='trash')check(epoch+reserved<12)
+          const result=await send({...command,members:[],documents:[]})
+          check(fields(result,'epoch,revision') && result.epoch===epoch && result.revision===revision+1)
+          return result
+        }
+      }else{
+        check(fields(body,'action,epoch,history,role,space,target') && epoch+reserved<12)
+        check(devices.includes(target) && target!=='admin' && !item.retired.includes(target))
+        check(['reader','commenter','editor','remove'].includes(role))
+        const added=!room.members.includes(target)
+        check(history===added && !(added && role==='remove') && role!==room.roles[target])
+        if(role==='remove')delete roles[target]
+        else roles[target]=role
+        command={action,space,epoch,target,role,history}
+      }
+      // Restore rotates every document, including those still in the trash.
       const next=generation(initial(space),epoch+1,roles,room)
       const documents=item.documents.map(entry=>{
         const old=loadDoc(room,entry)
@@ -306,11 +342,17 @@ export function station(keys,provisionSecret,relay,request=fetch){
         for(const name of channels)check(equal(state[name].slice(0,-1),old[name]))
         return {doc:entry.doc,logins:publicKeys(next.members,state.logins)}
       })
-      const result=await send({action,space,epoch,target,role,history,
+      const result=await send({...command,
         members:publicKeys(next.members,next.signers),documents})
-      check(fields(result,'epoch') && result.epoch===next.epoch)
+      if(action==='manage')check(fields(result,'epoch,revision') && result.revision===command.revision+1)
+      else check(fields(result,'epoch'))
+      check(result.epoch===next.epoch)
       const committed=(await list()).spaces.find(s=>s.space===space)
       check(committed && committed.epoch===next.epoch && equal(committed.roles,roles))
+      if(action==='manage'){
+        const restored=committed.documents.find(d=>d.doc===doc)
+        check(restored && !restored.trashed && restored.revision===result.revision)
+      }
       await inventory(committed)
       return result
     }
@@ -338,6 +380,9 @@ export function station(keys,provisionSecret,relay,request=fetch){
     pending++
     const task=tail.then(()=>execute(ticket,body))
     tail=task.catch(()=>{})
-    try{return await task}catch{throw Error('Provisionnement local refusé')}finally{pending--}
+    try{return await task}catch(error){
+      if(error instanceof Conflict)throw error
+      throw Error('Provisionnement local refusé')
+    }finally{pending--}
   }
 }
