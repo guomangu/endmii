@@ -90,21 +90,27 @@ function material(room,state){
   }
   check(equal(Object.keys(state.logins).sort(),[...room.members].sort()))
 }
-function issue(parent,room,state,slot){
+export function stationKit(room,state,slot,device){
   const {space,members,signers,epoch,roles}=room
   const {doc,logins,keys:ring,commentKeys,presenceKeys}=state
   material(room,state)
   const authors=devices.filter(id=>Object.hasOwn(signers,id)).map(id=>
     [id,createPublicKey(signers[id]).export({type:'spki',format:'pem'})])
+  check(validSlot(slot) && members.includes(device))
+  return {org:'d_'+space.slice(2),space,doc,documentSlot:slot,epoch,device,
+    role:roles[device],authors,activeDevices:members,
+    privateKey:signers[device],loginPrivateKey:logins[device],keys:ring,commentKeys,presenceKeys}
+}
+function issue(parent,room,state,slot){
+  const {members}=room
+  const {doc}=state
   const final=parent+'/'+doc
   directory(parent,true)
   const exists=lstatSync(final,{throwIfNoEntry:false})
   const target=exists?final:mkdtempSync(parent+'/.preparing-')
   directory(target)
   for(const device of members){
-    const kit={org:'d_'+space.slice(2),space,doc,documentSlot:slot,epoch,device,
-      role:roles[device],authors,activeDevices:members,
-      privateKey:signers[device],loginPrivateKey:logins[device],keys:ring,commentKeys,presenceKeys}
+    const kit=stationKit(room,state,slot,device)
     const path=target+'/'+device+'.json'
     if(exists)check(equal(read(path),kit))
     else write(path,kit)
