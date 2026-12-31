@@ -36,6 +36,8 @@ GUUU chiffre vos fichiers sur votre appareil avant de les envoyer vers votre sto
 
 ## Cloud collaboratif en expérimentation
 
+Pour retrouver un projet et un PDF annoté après une rotation, suivre la [reprise du Drive sur profil vierge](collaboration/README.md#reprendre-le-drive-sur-un-profil-vierge).
+
 La [recette de secours PostgreSQL et S3](collaboration/README.md#secours-postgresql-et-s3) restaure le jeu synthétique sur un relais neuf, après arrêt de la source.
 
 Le [Drive de laboratoire relié à Axum](collaboration/README.md#espaces-depuis-le-drive) permet de créer des espaces et des documents avec des comptes fictifs. Lancer `bash collaboration/check.sh --drive` depuis la racine. Le Drive ordinaire reste indépendant du relais.

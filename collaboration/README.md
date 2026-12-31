@@ -30,6 +30,17 @@ La sauvegarde chiffre les journaux, les références et les instantanés actifs.
 
 L’exercice simule une bascule planifiée. Il exige un témoin signé sur la source gelée, une horloge fiable et une autorité indépendante à jour. Une sauvegarde ordinaire ne permet pas seule de rouvrir un service. Si le poste de confiance entier revient à une version antérieure, il ne peut pas le détecter localement. Une perte imprévue sans témoin final, la restauration chez un fournisseur S3 distant, le renouvellement de l’identité OIDC et la reprise d’un administrateur en production restent hors qualification.
 
+## Reprendre le Drive sur un profil vierge
+
+Depuis la racine, après installation des dépendances du pilote, lancer `bash collaboration/check.sh --drive-restore`. Cette démonstration prépare deux documents fictifs dans le Drive, retire Bob, renouvelle tous les kits puis arrête le Drive, le relais, PostgreSQL et le stockage d’origine. Elle supprime les dossiers sources des kits et des fichiers après sauvegarde, restaure sur deux nouveaux emplacements privés et ouvre la cible à la vérification. L’identité OIDC de laboratoire reste disponible indépendamment du relais. N’utiliser aucune donnée réelle.
+
+1. Attendre le message **Drive fictif restauré** et ouvrir l’adresse affichée dans un nouveau profil. Dans **Équipe**, sélectionner `drive-v1.json` dans le dossier des kits restaurés. L’espace **Atelier des Alpes** est à l’époque 2. Bob n’est plus proposé.
+2. Ouvrir **Planification**. Choisir le kit `alice.json` du document au chemin indiqué puis Alice chez le fournisseur fictif. Ouvrir la tâche **Planification 731** et sélectionner `linked.txt` dans les originaux privés affichés par le terminal. **Vérifier le fichier** confirme la correspondance exacte. La tâche contient l’empreinte chiffrée. Les octets sont conservés dans la sauvegarde du poste. Dans l’agenda d’avril 2032, contrôler les trois occurrences de **Planification 364**.
+3. Ouvrir **Dossier PDF** avec le kit d’Alice propre à ce document. Choisir `original.pdf` dans le dossier des originaux. Le lecteur isolé retrouve la note **Annotation privée 862** uniquement pour cette révision. Conserver les deux fichiers sur le poste privé.
+4. Fermer les onglets puis appuyer sur Entrée dans le terminal pour effacer les emplacements et arrêter la cible. Les cartes et les clés ne doivent jamais être envoyées à un tiers.
+
+Le [contrôle automatisé](tests/README.md#restauration-du-poste-drive) s’exécute aussi via `bash collaboration/check.sh --drive-restore-test`. Le lanceur crée son propre jeu de données et ses archives éphémères. Il ne restaure aucun compte existant. Une bascule réelle exigerait des supports indépendants pour les archives, les clés privées et le témoin de droits.
+
 ## Espaces depuis le Drive
 
 Après installation des dépendances ci-dessus, lancer `bash collaboration/check.sh --drive` sur un poste privé. Ce mode démarre un Drive avec stockage simulé, un relais et une base jetables sans les quatre documents préparés du mode éditeur.
