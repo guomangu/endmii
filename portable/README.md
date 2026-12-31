@@ -1,5 +1,7 @@
 # GUUU portable
 
+Dans le [laboratoire Drive et Axum](../collaboration/README.md#espaces-depuis-le-drive), [app.js](app.js) active le [répertoire Équipe](documents/README.md#répertoire-équipe-du-drive-fictif) uniquement pour le propriétaire fictif courant. Le ZIP ne contient ni ce panneau ni le script de laboratoire.
+
 En l’absence d’affiche, `coverHue` dans `catalog-art.js` conserve la couleur du titre entre accueil et fiche. Sous la fiche d’un film, les cartes de sa saga ou, à défaut, des films du même dossier se parcourent horizontalement. **Lire** commence au titre choisi dans la file ordonnée. **Voir la fiche** conserve la position de retour, y compris après chargement de cartes supplémentaires.
 
 Depuis une série ou un album, **Voir la fiche** ouvre un épisode ou une piste. La liste ordonnée du groupe apparaît sous la fiche, avec le média sélectionné et des commandes pour parcourir les longues listes. **Lire** démarre à cet endroit. Les autres œuvres des sagas sont accessibles plus bas. **Retour** retrouve la fiche précédente.
