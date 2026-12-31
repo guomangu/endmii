@@ -8,7 +8,8 @@ import {mixedServer} from './mixed-store.mjs'
 import {editors} from './mixed-editors.mjs'
 
 const full=process.argv[2]==='--full'
-assert.ok(process.argv.length===(full?3:2),'node tests/browser/mixed.mjs [--full]')
+const teamOnly=full && process.argv[3]==='--team-only'
+assert.ok(process.argv.length===(teamOnly?4:full?3:2),'node tests/browser/mixed.mjs [--full [--team-only]]')
 const MiB=2**20, big=full?1024:16, small=full?1024:8
 const root=await mkdtemp(join(tmpdir(),'drive-mixed-'))
 const video=join(root,'test.webm'), files=[]
@@ -122,5 +123,5 @@ async function run(team){
 
 try{
   await sources()
-  for(const team of [false,true])await run(team)
+  for(const team of teamOnly?[true]:[false,true])await run(team)
 }finally{await rm(root,{recursive:true,force:true})}

@@ -9,7 +9,7 @@ TMPDIR=/tmp node tests/browser/mixed.mjs
 TMPDIR=/tmp node tests/browser/mixed.mjs --full
 ```
 
-La CI utilise le profil court (16 Mio et 8 × 1 Mio). Le [banc complet](mixed.mjs) rejoue successivement 1 Gio et 1 024 × 1 Mio par passe, sans puis avec [deux éditeurs](mixed-editors.mjs). Il écrit une ligne JSON par passe après relecture de chaque octet. Les mesures ne servent pas de seuils de réussite. Voir [le protocole et les résultats](../CLOUD_QUALIFICATION.md#charge-mixte-du-drive).
+Pour isoler la seconde passe après une première mesure complète, utiliser `--full --team-only`. La CI utilise le profil court (16 Mio et 8 × 1 Mio). Le [banc complet](mixed.mjs) rejoue successivement 1 Gio et 1 024 × 1 Mio par passe, sans puis avec [deux éditeurs](mixed-editors.mjs). Il écrit une ligne JSON par passe après relecture de chaque octet. Les mesures ne servent pas de seuils de réussite. Voir [le protocole et les résultats](../CLOUD_QUALIFICATION.md#charge-mixte-du-drive).
 
 Le [stockage éphémère](mixed-store.mjs) est réservé à la boucle locale, avec répertoire privé supprimé en fin de scénario. [Deux onglets](mixed-page.js) ouvrent le même Drive chiffré v2. Le premier suspend le gros fichier après un bloc confirmé, ajoute le lot, puis ferme. Le second, déjà muni des mêmes sources, attend la libération du Web Lock, resoumet les deux lots et contrôle la réutilisation du bloc. La liste des fichiers est fournie par Playwright, sans persistance des autorisations de sélection. [Le lecteur et le téléchargement](mixed-media.js) restent dans cet onglet.
 
