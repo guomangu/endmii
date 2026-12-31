@@ -51,7 +51,7 @@ Avant activation, rejouer ces épreuves sur un préfixe de test autorisé par ci
 | p95 écriture (ms) | sans objet | 175 |
 | Segments au-delà de 500 ms | 0 | 0 |
 
-Le surcoût de 2 400 unités exclut trafic, stockage et métadonnées. Aucun tarif fournisseur n’est supposé. Le tas Node est un instantané variable. Les mesures ne représentent ni la mémoire d’un appareil ni une frappe réelle. Restent à mesurer le décodage, la perte brutale d’un onglet, la reprise persistante et les interruptions sur les plateformes cibles.
+Le surcoût de 2 400 unités exclut trafic, stockage et métadonnées. Aucun tarif fournisseur n’est supposé. Le tas Node est un instantané variable. Les mesures ne représentent ni la mémoire d’un appareil ni une frappe réelle. Le [banc Chromium](CLOUD_QUALIFICATION.md#charge-mixte-du-drive) mesure séparément le décodage, la fermeture d’un onglet, la reprise et les interruptions sous Linux. Les autres plateformes restent à vérifier.
 
 ## Stockage local
 
