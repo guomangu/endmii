@@ -18,8 +18,8 @@ assert.equal(realpathSync(host),host)
 assert.equal(statSync(host).mode & 0o777,0o700)
 assert.equal(statSync(host).uid,process.getuid())
 assert.equal(data,host+'/data')
-function sql(input) {
-  const result=spawnSync('psql',['-X','-w','-At','-v','ON_ERROR_STOP=1','-h',host,'-p','5432','-U','guuu','-d','guuu'],
+function sql(input,target=host) {
+  const result=spawnSync('psql',['-X','-w','-At','-v','ON_ERROR_STOP=1','-h',target,'-p','5432','-U','guuu','-d','guuu'],
     {input,encoding:'utf8',timeout:10000})
   assert.equal(result.status,0,'Échec fixture PostgreSQL')
   return result.stdout.trim()
@@ -56,11 +56,11 @@ function confidential(value) {
   for(const sample of privateValues) assert.ok(!value.includes(sample),'Fuite dans une trame ou dans les traces')
 }
 let origin
-async function withServer(run,configured=true) {
+async function withServer(run,configured=true,target=host,storage=s3) {
   const previousOrigin=origin
-  const env={...process.env}
+  const env={...process.env,PGHOST:target,PGDATA:target+'/data'}
   for(const k of Object.keys(env))if(k.startsWith('GUUU_S3_'))delete env[k]
-  if(configured)Object.assign(env,s3.env)
+  if(configured)Object.assign(env,storage.env)
   const child=spawn(process.argv[2],[],{env,stdio:['ignore','pipe','pipe']})
   const closed=once(child,'close')
   const lines=createInterface({input:child.stdout})
@@ -152,7 +152,7 @@ async function structuredFixture(){
   const source={name:'Import privé.md',format:'md',revision:random(),text:'Texte privé 312'}
   const richWords=['Alpha 781','Bravo 293']
   const projectName='Projet privé 521',taskName='Action privée 412'
-  privateValues.push(pdf.hash,note.text,source.name,source.text,source.revision,...richWords,projectName,taskName)
+  privateValues.push(pdf.hash,note.text,source.name,source.text,source.revision,...richWords,projectName,taskName,'Journée')
   const records={}
   async function rejectedChange(role,v,head,code){
     // Re-sign a fresh operation to exercise server authorization and mode
@@ -227,6 +227,7 @@ async function structuredFixture(){
       assert.equal((await request('append',tokens.get('project:'+b.device),sent.find(m=>m.v===9))).seq,4)
       await owner.archiveProject(5,false)
       await owner.updateTask(id,3,{status:'done'})
+      await owner.saveCalendar(0,[{uid:'jour',title:'Journée',allDay:true,start:'2026-05-02',end:'2026-05-03'}])
       records.project=owner.project
       assert.equal(records.project.tasks[0].status,'done')
       // Simultaneous transition to object mode must not strand a legacy row.
@@ -288,9 +289,14 @@ async function structuredFixture(){
       assert.equal(plain.text,'2 1 '+source.text)
     }finally{close()}
   }
-  async function replay(){
+  async function replay(freshSession){
     try{
       for(const doc of docs){
+        if(freshSession){
+          const previous=tokenFor(doc,'guest')
+          await refused('pull',previous,{...query(doc,'guest'),after:0},[401])
+          tokens.set(doc+':guest',freshSession(org,doc,'guest'))
+        }
         const reader=open(doc,'reader',2)
         if(doc==='plain' || doc==='rich'){
           cursors.length=0
@@ -307,6 +313,7 @@ async function structuredFixture(){
         if(doc==='plain')assert.equal(reader.text,'2 1 '+source.text)
         else assert.deepEqual(reader[doc],records[doc])
       }
+      if(freshSession)return
       for(const fault of ['down','corrupt']){
         s3.fail=fault
         const recovery=open('plain','reader',2)
@@ -517,7 +524,35 @@ await withServer(async()=>{
     await idlePool()
   }finally{resumed.close()}
 })
-await withServer(async()=>{
+if(process.argv[3]==='--recovery'){
+  const {exerciseRecovery}=await import('./recovery.mjs')
+  async function replay(target,newS3){
+    assert.notEqual(target,host)
+    assert.equal(sql("SELECT current_setting('data_directory'),current_setting('listen_addresses'),inet_server_addr() IS NULL",target),target+'/data||t')
+    function freshSession(org,doc,device){
+      const token=random()
+      privateValues.push(token)
+      sql(`INSERT INTO sessions(digest,org,space,doc,device,subject,expires_at)
+        VALUES (decode('${digest(token)}','hex'),'${org}','shared','${doc}','${device}','u_${device}',clock_timestamp()+interval '5 minutes')`,target)
+      return token
+    }
+    await withServer(async()=>{
+      await refused('pull',watcher.token,{...pull,device:watcher.device},[401])
+      const reader=client({...watcher,token:freshSession(scope.org,scope.doc,watcher.device)})
+      try{
+        await reader.sync()
+        await reader.syncComments()
+        assert.equal(reader.text,text)
+        assert.equal(reader.after,1)
+        assert.equal(reader.comments.length,1)
+        assert.equal(reader.comments[0].text,remark)
+        assert.equal(reader.comments[0].device,b.device)
+      }finally{reader.close()}
+      await structured.replay(freshSession)
+    },true,target,newS3)
+  }
+  await exerciseRecovery({host,s3,sql,privateValues,confidential,replay})
+}else await withServer(async()=>{
   await afterRestart()
   const fresh=client(a)
   try{
