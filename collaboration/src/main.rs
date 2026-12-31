@@ -4,6 +4,7 @@ mod identity;
 mod login;
 mod pool;
 mod provider;
+mod provision;
 use axum::{
     Json, Router,
     body::to_bytes,
@@ -194,6 +195,9 @@ async fn revoke(
         .await
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
     let r: Removal = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    if r.org != "atelier" || r.space != "essai" {
+        return Err(Status::FORBIDDEN);
+    }
     if r.epoch >= SAFE_MAX || r.generation > SAFE_MAX {
         return Err(INVALID);
     }
@@ -362,6 +366,7 @@ async fn serve() -> Result<(), Status> {
         .route("/presence", post(presence))
         .with_state(relay.clone());
     let routes = login::install(routes, relay.clone())?;
+    let routes = provision::install(routes, relay.clone())?;
     let routes = assets::install(routes, &relay)?;
     println!("http://{host}");
     let slots = Arc::new(Semaphore::new(16));

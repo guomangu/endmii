@@ -87,3 +87,13 @@ Envoyer `POST /logout` avec le jeton Bearer de la session concernée et le corps
 Dans l’espace fictif `atelier/essai`, `POST /invite` et `POST /cancel` exigent une session administrateur OIDC sur le document déclaré. L’invitation couvre l’espace entier et peut être annulée depuis un autre document de cet espace avec sa propre session. Le seul destinataire autorisé est l’appareil préenrôlé `guest` comme commentateur. Remettre la référence de 64 caractères hexadécimaux hors bande.
 
 Après connexion OIDC, `POST /login/accept` consomme le défi du navigateur et vérifie la signature de connexion avec la référence à la place du document et la clé publique de l’appareil. Sous verrou de l’espace, le relais contrôle identité, époque et échéance, ajoute le membre et retire les sessions, invitations et présences. La réponse indique l’ancienne époque et ne fournit aucun accès. La rotation privée puis une nouvelle connexion avec un kit de document restent nécessaires.
+
+## Provisionnement Drive
+
+[provision.rs](provision.rs) installe `POST /provision` uniquement avec le fournisseur OIDC synthétique et le secret de poste de confiance `GUUU_DRIVE_PROVISION`. Toutes les actions exigent ce jeton Bearer, un hôte et une origine identiques à ceux du relais local et un corps JSON limité à 4 096 octets. Le secret du poste autorise les deux propriétaires fictifs `v1` et `v2`. Ce périmètre ne remplace pas l’authentification individuelle pour lire ou modifier le contenu.
+
+- `create` réserve un espace, son organisation indépendante et les appareils choisis parmi `admin` obligatoire, `alice` et `bob` éditeurs et `reader` lecteur. Le relais déduit les rôles. La création sérialise le contrôle des 12 espaces par propriétaire.
+- `append` exige une clé publique de connexion par membre actif. La transaction verrouille l’espace et choisit son prochain emplacement de document, jusqu’à 64. Un rejeu identique de création retrouve son identifiant et un rejeu divergent échoue.
+- `list` renvoie un inventaire cohérent par propriétaire. Les libellés sont des données opaques de 29 à 512 octets transportées en Base64 canonique. Le relais connaît les identifiants, les appartenances, les emplacements et les tailles. Il ne vérifie pas le contenu des libellés.
+
+Le [schéma](../migrations/010.sql) conserve les clés publiques et les références du journal. Les clés privées restent sur le poste de confiance ou dans les kits. Une session porte sur un document et une organisation. Les invitations, annulations et retraits par le navigateur restent réservés à `atelier/essai`. La modification des membres et la rotation ne sont pas disponibles pour les nouveaux espaces Drive.
