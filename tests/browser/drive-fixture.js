@@ -67,6 +67,7 @@ if (location.protocol==='http:' && location.hostname==='127.0.0.1' &&
       try {
         active = await open(config,password,{version,skipIndex:true})
         register(active,config.username)
+        owners[version-1]=active
         watch()
         activate(active)
       } catch {
@@ -77,5 +78,49 @@ if (location.protocol==='http:' && location.hostname==='127.0.0.1' &&
     banner.append(button)
   }
   status.textContent = 'Essai local · comptes fictifs en mémoire. Sauvegardez les copies et leurs versions avant de recharger.'
+  if(document.querySelector('link[data-team-lab="v1"]')){
+    const openTeam=document.createElement('button')
+    openTeam.type='button'
+    openTeam.id='team-open'
+    openTeam.textContent='Équipe'
+    banner.append(openTeam)
+    openTeam.onclick=async()=>{
+      const current=()=>owners.find(o=>o.connectionId===document.getElementById('account').value)
+      const session=current()
+      const controller=new AbortController()
+      const signal=controller.signal
+      const active=()=>!signal.aborted && session && !session.locked && current()===session &&
+        !document.getElementById('drive').hidden && session.access==='owner'
+      if(!active() || document.getElementById('drive-team-panel'))return
+      const dialog=document.createElement('dialog')
+      dialog.id='drive-team-panel'
+      dialog.setAttribute('aria-label','Espaces et documents de l’équipe')
+      const dismiss=document.createElement('button')
+      dismiss.type='button'
+      dismiss.id='team-dismiss'
+      dismiss.textContent='Retour au Drive'
+      dialog.append(dismiss)
+      const close=()=>{
+        controller.abort()
+        dialog.close()
+        dialog.remove()
+      }
+      session.signal.addEventListener('abort',close,{once:true,signal})
+      document.addEventListener('portable-active',close,{signal})
+      window.addEventListener('pagehide',close,{signal})
+      dialog.addEventListener('close',close,{signal})
+      dismiss.onclick=close
+      document.body.append(dialog)
+      dialog.showModal()
+      try{
+        const {installTeam}=await import('./documents/drive-team.js')
+        if(!active())return close()
+        dialog.append(installTeam({owner:'v'+session.version,active,signal}))
+      }catch{
+        close()
+        status.textContent='Équipe indisponible. Le Drive reste ouvert.'
+      }
+    }
+  }
   activate(owners[0])
 }

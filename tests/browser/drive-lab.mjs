@@ -30,12 +30,37 @@ async function read(url) {
   } finally { await file.close() }
 }
 
-async function serve(req,res,host) {
+// Only a dedicated launcher with a local private station can register this
+// route. Authentication is independent from the in-memory S3 credentials.
+async function provision(req,res,host,station) {
+  const h=req.headersDistinct
+  if(req.method!=='POST' || h.origin?.[0]!=='http://'+host ||
+      h['content-type']?.length!==1 || h['content-type'][0]!=='application/json' ||
+      h.authorization?.length!==1 || !/^Bearer [0-9a-f]{64}$/.test(h.authorization[0]))
+    return res.writeHead(403).end()
+  const chunks=[]
+  let length=0
+  for await(const chunk of req){
+    length+=chunk.length
+    if(length>4096)return res.writeHead(413).end()
+    chunks.push(chunk)
+  }
+  try{
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))
+    const result=await station(h.authorization[0].slice(7),data)
+    res.writeHead(200,{'Content-Type':'application/json'})
+    res.end(JSON.stringify(result))
+  }catch{res.writeHead(403).end()}
+}
+
+async function serve(req,res,host,station) {
   const h = req.headersDistinct
   if (h.host?.length !== 1 || h.host[0] !== host ||
       (h.origin && (h.origin.length !== 1 || h.origin[0] !== 'http://'+host)) ||
       (h['sec-fetch-site'] && !['same-origin','none'].includes(h['sec-fetch-site'][0])))
     return res.writeHead(403).end()
+  if(station && req.url==='/drive-team')return provision(req,res,host,station)
+  if(!station && req.url.startsWith('/documents/drive-team.'))return res.writeHead(404).end()
   if (req.method !== 'GET') return res.writeHead(405).end()
   const path = req.url
   const lab = path === '/drive-lab.html'
@@ -45,15 +70,16 @@ async function serve(req,res,host) {
   const url = name === 'lab.js' ? new URL('./drive-fixture.js',import.meta.url) : new URL(name,portable)
   let body = await read(url)
   if (lab) {
+    const team=station?'  <link rel="stylesheet" href="./documents/drive-team.css" data-team-lab="v1">\n':''
     body = replaceOnce(body.toString(),'</head>',
-      '  <link rel="stylesheet" href="./documents/drive-panel.css">\n'+
+      team+'  <link rel="stylesheet" href="./documents/drive-panel.css">\n'+
       '  <script type="module" src="./lab.js" data-drive-lab="v1"></script>\n</head>')
   }
   res.writeHead(200,{'Content-Type':mime[name.split('.').at(-1)]})
   res.end(body)
 }
 
-export async function startDriveLab() {
+export async function startDriveLab(station) {
   let host
   const server = createServer({headersTimeout:5000,requestTimeout:10000},(req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -61,7 +87,7 @@ export async function startDriveLab() {
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('X-Content-Type-Options','nosniff')
-    serve(req,res,host).catch(error=>{
+    serve(req,res,host,station).catch(error=>{
       if (res.headersSent) return res.destroy()
       res.writeHead(error.code === 'ENOENT' ? 404 : 500).end()
     })

@@ -7,11 +7,13 @@ import {mkdir,copyFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
-import {randomUUID} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {restartCluster} from './restart.mjs'
 import {viewerAssets} from '../../tests/studio/viewer-assets.mjs'
 import {profiles} from './profiles.mjs'
-const manual=process.argv[3]==='--manual'
+const drive=['--drive','--drive-test'].includes(process.argv[3])
+const manual=['--manual','--drive'].includes(process.argv[3])
+const provision=drive?randomBytes(32).toString('hex'):null
 const root=process.env.PGHOST
 assert.match(root,/^\/tmp\/guuu-pg-[A-Za-z0-9]{9}$/)
 const ui=join(root,'ui')
@@ -26,10 +28,11 @@ for(const name of ['browser.html','browser.css'])await copyFile(join(src,name),j
 const {code,css}=await viewerAssets(build)
 await writeFile(join(ui,'viewer.js'),code,{flag:'wx',mode:0o600})
 await writeFile(join(ui,'studio.css'),css,{flag:'wx',mode:0o600})
-const profile=await profiles(!manual)
-let child,closed,logs
+const profile=await profiles(!manual,drive)
+let child,closed,logs,relay,lab
 async function start(){
   child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
+  ...(drive?{GUUU_DRIVE_PROVISION:provision}:{}),
   GUUU_TEAM_ASSETS:ui,GUUU_OIDC_ISSUER:profile.issuer,GUUU_OIDC_JWKS:JSON.stringify(profile.jwks)}})
   closed=once(child,'close')
   logs=''
@@ -38,6 +41,7 @@ async function start(){
   const [url]=await Promise.race([once(lines,'line',{signal:AbortSignal.timeout(10000)}),
     closed.then(()=>{throw Error('Relais arrêté avant écoute')})])
   assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
+  relay=url
   profile.bind(url)
   return url
 }
@@ -57,11 +61,21 @@ async function restart(){
 }
 try{
   const url=await start()
+  if(drive){
+    const {station}=await import('./drive-station.mjs')
+    const {startDriveLab}=await import('../../tests/browser/drive-lab.mjs')
+    lab=await startDriveLab(await station(profile.keys,provision,()=>relay))
+  }
   if(manual){
+    if(drive)console.log('Drive fictif',lab.url+'/drive-lab.html','Ouvrir Équipe avec drive-v1.json ou drive-v2.json.')
+
     console.log('Équipe locale',url+'/team-axum','Kits temporaires',profile.keys)
     console.log('Choisissez un kit par profil et le même nom chez le fournisseur fictif. Entrée pour fermer.')
     const prompt=createInterface({input:process.stdin})
     try{await Promise.race([once(prompt,'line'),once(prompt,'close'),closed])}finally{prompt.close()}
+  }else if(drive){
+    const {driveFlow}=await import('./drive-flow.mjs')
+    await driveFlow(lab.url,url,profile.keys,restart)
   }else{
     const {structured}=await import('./structured-flow.mjs')
     for(const kind of ['rich','project'])await structured(url,join(profile.keys,kind),kind)
@@ -75,5 +89,5 @@ try{
     await invitationFlow(current,profile.keys)
   }
 }finally{
-  try{await stop()}finally{await profile.close()}
+  try{await lab?.close()}finally{try{await stop()}finally{await profile.close()}}
 }
