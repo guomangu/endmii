@@ -236,12 +236,27 @@ export async function driveFlow(drive,url,keys,restart){
     await p.selectOption('#team-space',space)
     const renamed=title+' classé',folder='Dossier témoin 831',pending=text+' privé 844'
     secrets.push(folder)
+    const stale=await openDrive()
+    await stale.setInputFiles('#team-ticket',ticket(1))
+    await ready(stale)
+    await stale.selectOption('#team-space',space)
+    const staleRow=stale.locator('#team-docs li').filter({hasText:fifth})
+    await staleRow.locator('.team-folder').fill(folder+' concurrent')
     await row(p).locator('.team-name').fill(renamed)
     await row(p).locator('.team-rename').click()
     fifth=renamed
     await row(p).locator('.team-folder').fill(folder)
     await row(p).locator('.team-move').click()
     await row(p).locator('small',{hasText:folder}).waitFor()
+    phase='révision concurrente du catalogue'
+    const conflict=stale.waitForResponse(r=>r.url()===drive+'/drive-team' && r.request().postDataJSON().action==='manage')
+    await staleRow.locator('.team-move').click()
+    assert.equal((await conflict).status(),409)
+    await ready(stale,'Conflit de version')
+    await stale.click('#team-refresh')
+    await row(stale).locator('small',{hasText:folder}).waitFor()
+    assert.equal(await row(stale).locator('.team-folder').inputValue(),folder)
+    await stale.context().close()
     await checkText(alice)
     phase='publication suspendue pendant la mise en corbeille'
     let release
