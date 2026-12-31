@@ -1293,7 +1293,7 @@ export async function installDriveLab(){
   const refuse=()=>{throw Error('Laboratoire Drive indisponible.')}
   if(driveLabStarted || !driveLabPage()) refuse()
   driveLabStarted=true
-  const [{editCopy,closePanel},{eligible}]=await Promise.all([
+  const [{editCopy,closePanel,mountTeam},{eligible}]=await Promise.all([
     import('./documents/drive-panel.js'),import('./documents/drive-copy.js')
   ])
   if(!driveLabPage()) refuse()
@@ -1309,13 +1309,25 @@ export async function installDriveLab(){
   function registered(session){
     return owners.has(session) && synthetic(session) && accounts.get(session.connectionId)?.session===session
   }
-  driveLab={closePanel,append(row,entry,session){
-    if(!registered(session) || !eligible(session,entry)) return
-    const active=()=>current===session && registered(session) && !$('drive').hidden
-    row.append(button('Éditer une copie',()=>{
-      if(active()) return editCopy(session,entry,active,()=>{if(active()) render()})
-    },'edit-copy'))
-  }}
+  let unmount
+  driveLab={
+    closePanel(){
+      unmount?.()
+      unmount=undefined
+      closePanel()
+    },
+    attach(session){
+      if(!registered(session))return
+      unmount=mountTeam('v'+session.version,()=>current===session && registered(session) && !$('drive').hidden)
+    },
+    append(row,entry,session){
+      if(!registered(session) || !eligible(session,entry)) return
+      const active=()=>current===session && registered(session) && !$('drive').hidden
+      row.append(button('Éditer une copie',()=>{
+        if(active()) return editCopy(session,entry,active,()=>{if(active()) render()})
+      },'edit-copy'))
+    }
+  }
   return Object.freeze({
     register(session,label){
       if(!synthetic(session) || label!==session.coordinates.username ||
@@ -1468,6 +1480,7 @@ function activate(session,folderId){
   $('access').hidden=true
   for(const [id,account] of accounts) $('account').add(new Option(account.label,id))
   $('account').value=current.connectionId
+  driveLab?.attach(session)
   configureAccess()
   if(session.access==='owner') profileSources()
   applyPreferences()
