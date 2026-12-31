@@ -90,8 +90,18 @@ function rights(tables){
   return hash.digest('hex')
 }
 
-export function dump(host){
+export function dump(host,{freeze=false}={}){
+  // The single remaining connection takes the final inventory. A restart
+  // alone cannot reopen this disposable source after a planned handoff.
+  const fence=freeze?`
+    ALTER DATABASE guuu ALLOW_CONNECTIONS false;
+    DO $$ BEGIN
+      IF EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid())
+      THEN RAISE EXCEPTION 'other database session'; END IF;
+    END $$;`:''
+
   const tables=JSON.parse(sql(host,`
+    ${fence}
     BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
     ${continuity}
     SELECT ${inventory};

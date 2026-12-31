@@ -165,7 +165,7 @@ function positions(dump){
   check(Object.values(values).every(list=>list.every(n=>Number.isSafeInteger(n) && n>=0)))
   return values
 }
-export function witness(dir,dump){
+export function witness(dir,dump,{frozen=false}={}){
   return protect(()=>{
     folder(dir)
     shape(dump,['tables','rights'])
@@ -179,7 +179,7 @@ export function witness(dir,dump){
       for(const [scope,marks] of Object.entries(old?.positions??{})){
         check(marks.every((n,i)=>current[scope]?.[i]>=n))
       }
-      const statement={domain:'GUUU-PG-witness-v1',serial:count+1,issued:Date.now(),
+      const statement={domain:'GUUU-PG-witness-v1',frozen,serial:count+1,issued:Date.now(),
         rights:dump.rights,dump:digest(bytes(dump)),positions:current}
       const signer=createPrivateKey({key:read(dir+'/signer.key',128),type:'pkcs8',format:'der'})
       const signature=sign(null,bytes(statement),signer)
@@ -193,7 +193,7 @@ export function witness(dir,dump){
     }finally{rmdirSync(lock)}
   })
 }
-export function readArchive(dir,file){
+function inspect(dir,file,locked){
   return protect(()=>{
     const data=read(file),n=header.length
     check(data.length>n+28 && data.subarray(0,n).equals(header))
@@ -208,9 +208,30 @@ export function readArchive(dir,file){
       const {manifest,dump,objects}=value
       check(bytes(inventory(dump,objects)).equals(bytes(manifest)))
       const {statement}=authority(dir)
-      check(statement && !present(dir+'/.writing') && Date.now()-statement.issued<=86400000 &&
+      check(statement && (locked?statement.frozen===true:!present(dir+'/.writing')) && Date.now()-statement.issued<=86400000 &&
         statement.rights===dump.rights && statement.dump===manifest.dump)
       return {dump,objects}
     }finally{key.fill(0)}
   })
+}
+
+export function readArchive(dir,file){
+  return inspect(dir,file,false)
+}
+
+// Share the exclusive authority lock with witness publication. Quarantine
+// persists on process death. Never break or replace a pre-existing lock.
+export async function withFrozenArchive(dir,file,run){
+  folder(dir)
+  const lock=dir+'/.writing'
+  mkdirSync(lock,{mode:0o700})
+  try{
+    const data=inspect(dir,file,true)
+    const verify=()=>{
+      const {statement}=authority(dir)
+      check(statement.frozen===true && Date.now()-statement.issued<=86400000 &&
+        statement.dump===digest(bytes(data.dump)))
+    }
+    return await run(data,verify)
+  }finally{rmdirSync(lock)}
 }
