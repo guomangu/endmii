@@ -37,12 +37,37 @@ function verify(req,host,access,secret){
   return url.pathname
 }
 
+// Process-local only. No inventory endpoint, credentials or mutable map escape.
+const archives=new WeakMap()
+export function localObjects(control){
+  const files=archives.get(control)
+  if(!files || control.fail)throw new Error('Stockage de laboratoire indisponible')
+  const path=key=>{
+    if(typeof key!=='string'||!/^snapshots\/[a-f0-9]{64}\.bin$/.test(key))throw new Error('Clé objet invalide')
+    return '/guuu-lab/'+key
+  }
+  return {
+    keys:()=>Array.from(files.keys(),name=>name.slice('/guuu-lab/'.length)),
+    read(key){
+      const bytes=files.get(path(key))
+      if(!bytes)throw new Error('Objet absent')
+      return Buffer.from(bytes)
+    },
+    insert(key,bytes){
+      const name=path(key)
+      if(files.has(name)||!Buffer.isBuffer(bytes)||bytes.length<29||bytes.length>675000)
+        throw new Error('Insertion objet refusée')
+      files.set(name,Buffer.from(bytes))
+    }
+  }
+}
+
 export async function objects(privateValues,confidential){
   const access=randomBytes(10).toString('hex'),secret=randomBytes(32).toString('hex')
   privateValues.push(access,secret,'X-Amz-Signature=')
   const files=new Map(),events=[]
   const control={events,fail:null,onPut:null}
-  let fault
+  let fault,closing
   const server=createServer(async(req,res)=>{
     try{
       const path=verify(req,host,access,secret)
@@ -83,14 +108,18 @@ export async function objects(privateValues,confidential){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const host='127.0.0.1:'+server.address().port
+  archives.set(control,files)
   return Object.assign(control,{
     env:{GUUU_S3_ENDPOINT:'http://'+host,GUUU_S3_ACCESS:access,GUUU_S3_SECRET:secret},
-    async close(){
-      const closed=once(server,'close')
-      server.close()
-      server.closeAllConnections()
-      await closed
-      assert(!fault,'Requête S3 invalide, ligne '+fault)
+    close(){
+      return closing??=shutdown()
     }
   })
+  async function shutdown(){
+    const closed=once(server,'close')
+    server.close()
+    server.closeAllConnections()
+    await closed
+    assert(!fault,'Requête S3 invalide, ligne '+fault)
+  }
 }
