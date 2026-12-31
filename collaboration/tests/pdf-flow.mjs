@@ -185,6 +185,7 @@ export async function recoveryPdf(page,path,fresh){
     await open(page,changed)
     await state(page,/Autre révision/)
     assert.equal(await pdf(page,'list').locator('li').count(),0)
+    await pdf(page,'lock').click()
   }
   await open(page,original)
   if(!fresh)await page.click('#pdf-confirm')
