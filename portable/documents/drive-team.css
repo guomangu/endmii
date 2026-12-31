@@ -12,3 +12,5 @@
 .drive-team code{grid-column:1/-1;overflow-wrap:anywhere;font-size:.85rem}
 .drive-team a{padding:.75rem;color:var(--accent);font-weight:600}
 @media(max-width:480px){#drive-team-panel{padding:1rem}.drive-team .actions button{width:100%}}
+.drive-team #team-rights fieldset{margin-bottom:0;background:var(--bg)}
+.drive-team #team-rights legend{font-weight:600}
