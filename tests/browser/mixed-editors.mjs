@@ -10,7 +10,7 @@ import {startBrowserServer} from '../team/browser-server.mjs'
 const p95=values=>Math.ceil(values.toSorted((a,b)=>a-b)[Math.ceil(values.length*.95)-1])
 export async function editors(browser,root){
   const dir=await mkdtemp(join(root,'mixed-kits-')),kits=join(dir,'kits'),profiles=[],local=[],remote=[]
-  let server,finished=false,failed=false,loop,closing
+  let server,finished=false,failed=false,loop,closing,conflicts=0,ack=0,reason=''
   function close(){
     return closing??=(async()=>{
       finished=true
@@ -39,7 +39,12 @@ export async function editors(browser,root){
         await delay(25)
         const response=await route.fetch({maxRedirects:0,timeout:10000})
         try{
-          if(!response.ok())failed=true
+          const path=new URL(req.url()).pathname
+          // Only the first signed snapshot at a given frontier can win.
+          // Its rejection never excuses a missing edit or a mismatched read.
+          if(path==='/snapshot' && response.status()===409)conflicts++
+          else if(!response.ok()){failed=true;reason=path+' '+response.status()}
+          else if(path==='/append')ack++
           await delay(25)
           await route.fulfill({response})
         }finally{await response.dispose()}
@@ -78,13 +83,18 @@ export async function editors(browser,root){
         text=left+text+right
         await Promise.all([seen(a,text),seen(b,text)])
       }while(!finished&&!failed)
-    })().catch(()=>{failed=true})
+    })().catch(e=>{failed=true;reason=e.name})
     return {close,async stop(){
       finished=true
       await loop
-      assert(!failed && remote.length===2*round && local.length===remote.length,'Échec des éditions simultanées')
+      const summary={round,ack,conflicts,local:local.length,remote:remote.length,reason}
+      assert(!failed && remote.length===2*round && local.length===remote.length,JSON.stringify(summary))
+      assert.equal(ack,remote.length+1,'Une publication par insertion et une pour la valeur initiale')
+      const fresh=await profile('reader')
+      await seen(fresh,text)
+      assert(!failed,'Relecture indépendante refusée')
       for(const page of [a,b])assert(await page.inputValue('#editor')===text)
-      return {edits:remote.length,rounds:round,rttMs:50,localP95Ms:p95(local),remoteP95Ms:p95(remote)}
+      return {ack,conflicts,edits:remote.length,rounds:round,rttMs:50,localP95Ms:p95(local),remoteP95Ms:p95(remote)}
     }}
   }catch{
     await close()

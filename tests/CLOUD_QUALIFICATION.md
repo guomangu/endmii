@@ -2,6 +2,16 @@
 
 **Décision.** Les essais permettent de continuer le laboratoire sur données synthétiques. L’activation sur des comptes réels reste exclue. [Lancement et reprise](CLOUD_PILOTES.md).
 
+## Charge mixte du Drive
+
+[Exécution du banc](browser/README.md#charge-mixte) sous Linux x86-64, Node 22.23.4 et Chromium 160.0.8195.19. Un navigateur neuf par passe. Les deux profils Équipe échangent des insertions simultanées en tête et en fin de note Yjs via le relais SQLite local. À chaque tour les deux textes doivent correspondre exactement au contenu attendu. Les durées incluent le pilotage Playwright depuis la commande de saisie jusqu’à la lecture locale ou distante du champ. Le p95 correspond au rang supérieur des 95 %.
+
+Les sources synthétiques sur disque sont creuses avec un marqueur distinct par Mio. Le moteur Drive lit, chiffre et envoie tous les octets. Le débit utile divise les 2 048 Mio par la durée depuis le lancement multimédia jusqu’à la fin des imports, fermeture et reprise comprises. La reprise va de la demande de fermeture au premier progrès du second onglet au-delà du bloc sauvegardé. Après les mesures, une nouvelle session ouvre le journal sans index et compare chaque fichier octet par octet, avec contrôle des doublons et de la taille.
+
+Le simulateur de stockage et les POST du relais ajoutent 25 ms dans chaque sens sur la boucle locale, sans plafond de débit. Les mesures de stockage vont de la réception des en-têtes au début de l’envoi de la réponse, sans préparation ni vérification finale. Les unités de comparaison du [lot 0](CLOUD_LOT_0.md) valent 1 par GET et 10 par PUT, LIST comptés à part. Aucun tarif réel, coût du relais ou frais de trafic n’est déduit. Le pic RSS additionne toutes les résidences Chromium visibles dans /proc toutes les 500 ms. Les pages partagées peuvent être comptées plusieurs fois, les serveurs, le système de fichiers et les pics entre relevés sont exclus.
+
+Le WebM VP8 320 × 180 de 20 secondes est lu depuis le Drive puis bouclé en mémoire. Le compteur regroupe les événements waiting et stalled après démarrage, y compris lors du bouclage. Un téléchargement distinct de 4 Mio + 64 Kio est répété et contrôlé par SHA-256 pendant les imports. Ce test ne mesure ni un flux vidéo long à débit contraint ni la récupération après arrêt de tout le navigateur. Le transport simulé remplace les requêtes S3 signées. Le parcours teste la file et le moteur du Drive, sans automatiser les gestes de son interface. Les essais sur fournisseur réel, PWA installée, WebKitGTK et appareils physiques restent ouverts.
+
 ## Charge de coédition
 
 Essai du 30 décembre 2026 sur Linux x86-64, Node 22.23.4, Yjs 13.6.33, SQLite intégré à Node. Révision mesurée `283cecac16dd6434c973b93e8e11024f6fffed32c741de7b260de3739bb70681`. Chaque scénario du [banc](team/load.mjs) crée un nouveau document sur un relais HTTP de boucle locale et une nouvelle base temporaire. Les éditeurs et le relais partagent un processus. Le lecteur final repart de zéro.

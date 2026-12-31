@@ -19,6 +19,8 @@ La [démonstration interactive](team/README.md#essai-interactif) démarre avec `
 Le [pilote texte](../portable/documents/README.md) se vérifie avec `node --test tests/cloud-text.mjs` puis `node tests/browser/cloud-documents.mjs` sous Chromium. Voir [les parcours](browser/README.md).
 Depuis la racine, `node --test tests/cloud-documents.mjs` contrôle les [versions personnelles](../portable/README.md#versions-personnelles) sur stockage simulé, y compris les courses, la restauration et les coupures.
 
+Le [banc mixte Chromium](browser/README.md#charge-mixte) complète la simulation en exécutant les transferts chiffrés, la fermeture d’onglet et la coédition. Les [mesures et limites](CLOUD_QUALIFICATION.md#charge-mixte-du-drive) distinguent les deux protocoles.
+
 Depuis la racine, exécuter `node --test tests/cloud-{conditions,mixed,storage}.mjs` dans Bash pour reproduire le lot 0 du cloud collaboratif. La CI simule les écritures concurrentes, la charge mixte et les limites du stockage local sur données synthétiques, sans réseau ni accès à un coffre réel. Voir la [décision](CLOUD_LOT_0.md) et les limites de ces mesures.
 
 La CI vérifie les rangées de sagas et séries, les compteurs locaux et en ligne de 36 séries, la reconnaissance V5, les décisions de migration, le parcours Vidéos hors ligne et les trois centres sur le ZIP. Voir [les scénarios du client](../portable/tests/README.md).

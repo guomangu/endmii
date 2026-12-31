@@ -1,5 +1,18 @@
 # Aperçu web
 
+## Charge mixte
+
+À la racine, après [préparation de Chromium](../CLOUD_PILOTES.md#préparer-le-poste), installer aussi FFmpeg avec libvpx. Sous Linux, choisir un dossier temporaire hors dépôt avec au moins 6 Gio libres. Aucun compte ou fichier personnel n’est nécessaire.
+
+```sh
+TMPDIR=/tmp node tests/browser/mixed.mjs
+TMPDIR=/tmp node tests/browser/mixed.mjs --full
+```
+
+La CI utilise le profil court (16 Mio et 8 × 1 Mio). Le [banc complet](mixed.mjs) rejoue successivement 1 Gio et 1 024 × 1 Mio par passe, sans puis avec [deux éditeurs](mixed-editors.mjs). Il écrit une ligne JSON par passe après relecture de chaque octet. Les mesures ne servent pas de seuils de réussite. Voir [le protocole et les résultats](../CLOUD_QUALIFICATION.md#charge-mixte-du-drive).
+
+Le [stockage éphémère](mixed-store.mjs) est réservé à la boucle locale, avec répertoire privé supprimé en fin de scénario. [Deux onglets](mixed-page.js) ouvrent le même Drive chiffré v2. Le premier suspend le gros fichier après un bloc confirmé, ajoute le lot, puis ferme. Le second, déjà muni des mêmes sources, attend la libération du Web Lock, resoumet les deux lots et contrôle la réutilisation du bloc. La liste des fichiers est fournie par Playwright, sans persistance des autorisations de sélection. [Le lecteur et le téléchargement](mixed-media.js) restent dans cet onglet.
+
 ## Drive fictif
 
 Le [catalogue et sa corbeille](../../collaboration/README.md#classer-et-restaurer-un-document) nécessitent le lanceur Axum. Le poste local exige l’en-tête `X-Guuu-Catalog: 2` sur `POST /drive-team`. Les clients antérieurs reçoivent un refus explicite 426. Une mutation sur une révision périmée renvoie 409.
