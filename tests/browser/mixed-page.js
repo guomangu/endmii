@@ -93,6 +93,12 @@ globalThis.mix={
     localStorage.setItem(checkpoint,String(first.done))
   },
   async resume(){
+    // page.close() can precede the release of the departed tab’s Web Lock.
+    const deadline=performance.now()+10000
+    while((await navigator.locks.query()).held.some(lock=>lock.name.startsWith("guuu.upload.v1."))){
+      check(performance.now()<deadline,"Verrou de transfert non libéré")
+      await new Promise(resolve=>setTimeout(resolve,10))
+    }
     check(session && !primary && !first && Number(localStorage.getItem(checkpoint))>0)
     files=selection()
     first=enqueue([files[0]],true)
