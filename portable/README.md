@@ -1,6 +1,6 @@
 # GUUU portable
 
-Dans le [laboratoire Drive et Axum](../collaboration/README.md#espaces-depuis-le-drive), [app.js](app.js) active le [répertoire Équipe](documents/README.md#répertoire-équipe-du-drive-fictif) uniquement pour le propriétaire fictif courant. Le ZIP ne contient ni ce panneau ni le script de laboratoire.
+Dans le [laboratoire Drive et Axum](../collaboration/README.md#espaces-depuis-le-drive), [app.js](app.js) active le [répertoire Équipe](documents/README.md#répertoire-équipe-du-drive-fictif) uniquement pour le propriétaire fictif courant. Dans un projet de cet espace, les membres peuvent [vérifier une copie locale liée à une tâche](team/README.md#fichier-local-lié-à-une-tâche). Le ZIP ne contient ni ce panneau ni le script de laboratoire.
 
 En l’absence d’affiche, `coverHue` dans `catalog-art.js` conserve la couleur du titre entre accueil et fiche. Sous la fiche d’un film, les cartes de sa saga ou, à défaut, des films du même dossier se parcourent horizontalement. **Lire** commence au titre choisi dans la file ordonnée. **Voir la fiche** conserve la position de retour, y compris après chargement de cartes supplémentaires.
 

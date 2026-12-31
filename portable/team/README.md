@@ -164,6 +164,12 @@ Créer un jalon en saisissant son nom, sa date et les tâches à suivre. La date
 
 Seuls les éditeurs et administrateurs d’un projet ouvert peuvent publier. Si le projet a changé, vérifier la nouvelle position et les tâches concernées avant de renouveler l’action. Les anciens projets s’ouvrent dans l’ordre À faire, En cours, Terminée, sans jalon. Le laboratoire intègre [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) depuis les dépendances verrouillées.
 
+### Fichier local lié à une tâche
+
+Dans un projet créé depuis le [Drive de laboratoire Axum](../../collaboration/README.md#espaces-depuis-le-drive), ouvrir une tâche enregistrée. Un éditeur ou administrateur peut choisir **Associer le fichier** puis confirmer, remplacer l’empreinte ou la retirer tant que le projet reste ouvert. Le journal chiffré et signé enregistre la référence `local-file-sha256-v1` et le SHA-256 des octets, sous contrôle de révision de la tâche. Le fichier sélectionné (TXT, MD ou binaire, 2 Mio maximum), son chemin et son nom restent locaux.
+
+Conserver une copie séparée du fichier. Sur un nouveau poste, rouvrir la tâche avec le kit autorisé, sélectionner cette copie puis choisir **Vérifier le fichier**. Même un lecteur peut comparer les octets après vérification en ligne de son accès. Le nom peut changer, une modification des fins de ligne change le résultat. Les membres peuvent identifier un fichier connu par comparaison et retrouver les anciennes empreintes dans le journal. La référence ne donne aucun accès au fichier et ne permet pas de le restaurer.
+
 ### Note liée à une tâche
 
 Utiliser le [laboratoire combiné](../../tests/CLOUD_PILOTES.md) sur une seule origine locale. Dans les notes synchronisées, choisir une version publiée dans l’historique et préparer son lien. Les notes se verrouillent avant le passage à Équipe. Charger le kit du projet, ouvrir une tâche existante puis confirmer l’association. Un éditeur ou un administrateur peut remplacer ou retirer le lien tant que le projet est ouvert. Ces actions ne modifient pas la note.

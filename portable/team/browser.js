@@ -1145,6 +1145,7 @@ kit.onchange = async () => {
       delete data.loginPrivateKey
     }
     const {org,space,doc,device,epoch,role,token}=data
+    s.driveFiles=axum && /^d_[a-f0-9]{32}$/.test(org)
     s.directory=data.directory
     s.devices=data.activeDevices ?? data.authors.map(([id])=>id)
     s.device=device
@@ -1694,6 +1695,15 @@ window.addEventListener('message',event=>{
   }else if(data.kind==='pdf-add' && data.note) void publishPdf(s,data.note)
 })
 
+async function fileReference(s,file){
+  check(s.driveFiles && active===s && !expired(s) && file instanceof File && file.size<=2*1024*1024)
+  const bytes=await file.arrayBuffer()
+  check(bytes.byteLength===file.size)
+  const hash=await crypto.subtle.digest('SHA-256',bytes)
+  check(active===s && !expired(s) && s.online && !s.blocked && !s.rotating)
+  return {domain:'local-file-sha256-v1',digest:Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')}
+}
+
 function projectControls(s){
   const create=el('project-create')
   create.hidden=!!s.pdfFrame || !!s.transfer || !blank(s)
@@ -1710,7 +1720,26 @@ function projectControls(s){
     el('project-name').value=''
     s.projectPanel=projectPanel(el('project-panel'),{
       device:s.device,devices:s.devices,role:s.role,restrictAssignees:axum,
-      links:localTeam ? {
+      links:s.driveFiles ? {
+        localFile:true,
+        read:id=>s.client.taskLink(id),
+        attach:async(id,revision,remove,file)=>{
+          const link=remove?null:await fileReference(s,file)
+          await submitProject(s,{id,revision,link})
+        },
+        open:async(id,revision,link,file)=>{
+          const selected=await fileReference(s,file)
+          try{await s.client.sync()}
+          catch(error){
+            if(active===s && error.status===403) stop(s,'Accès refusé.')
+            throw error
+          }
+          check(active===s && !expired(s) && s.online && !s.blocked && !s.rotating &&
+            s.client.project.tasks.find(task=>task.id===id)?.revision===revision &&
+            s.client.taskLink(id)?.digest===link.digest)
+          return selected.digest===link.digest
+        }
+      } : localTeam ? {
         ready:()=>!!preparedLink,
         discard:()=>{preparedLink=null},
         read:id=>s.client.taskLink(id),
@@ -1759,9 +1788,9 @@ async function submitProject(s,change){
   try{
     if(!change) await s.client.initializeProject(el('project-name').value.trim())
     else if(Object.hasOwn(change,'link')){
-      if(change.link) await verifyPersonalSpace(s,change.link)
+      if(change.link && !s.driveFiles) await verifyPersonalSpace(s,change.link)
       check(active===s && !s.blocked && s.online && !s.rotating && !s.reader)
-      if(change.link){
+      if(change.link && !s.driveFiles){
         try{
           check(preparedLink===change.link)
           checkTaskLink(preparedLink)

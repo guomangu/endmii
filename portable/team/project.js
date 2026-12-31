@@ -124,11 +124,29 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
   linkResult.setAttribute('role','status')
   const attach=button('link-attach','Associer la version',()=>changeLink(false))
   const remove=button('link-remove','Retirer la liaison',()=>changeLink(true))
-  const follow=button('link-open','Ouvrir dans mes notes',async()=>{
+  const localFile=links?.localFile
+  const file=node('input','link-file')
+  file.type='file'
+  file.onchange=()=>{
+    linkResult.textContent=file.files[0]?.size>2*1024*1024?'Fichier trop volumineux. Limite de 2 Mio.':''
+    controls()
+  }
+  const follow=button('link-open',localFile?'Vérifier le fichier':'Ouvrir dans mes notes',async()=>{
     if(!available || closed || busy || !editing?.id || follow.disabled) return
     linkResult.textContent=''
     try{
-      await links.open(editing.id,editing.revision,links.read(editing.id))
+      if(localFile){
+        busy=true
+        controls()
+        try{
+          const same=await links.open(editing.id,editing.revision,links.read(editing.id),file.files[0])
+          if(!closed) linkResult.textContent=same?'Fichier identique.':'Fichier différent.'
+        }finally{
+          file.value=''
+          busy=false
+          if(!closed) controls()
+        }
+      }else await links.open(editing.id,editing.revision,links.read(editing.id))
     }catch(error){
       if(!closed) linkResult.textContent=error.code==='SPACE_MISMATCH'
         ? 'Cette référence appartient à un autre espace personnel.'
@@ -136,7 +154,13 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
         : 'Ouverture refusée. Vérifiez la connexion, les droits et la version de la tâche.'
     }
   })
-  linkBox.append(node('h4',null,'Document personnel'),linkStatus,follow,attach,remove,linkResult)
+  linkBox.append(node('h4',null,localFile?'Fichier local':'Document personnel'),linkStatus)
+  if(localFile){
+    const label=node('label',null,'Choisir une copie locale (TXT, MD ou binaire, 2 Mio maximum)')
+    label.append(file)
+    linkBox.append(label,node('p',null,'Seule l’empreinte SHA-256 est partagée dans le journal chiffré. Conservez le fichier séparément. Son nom et son contenu restent sur ce poste.'))
+  }
+  linkBox.append(follow,attach,remove,linkResult)
   ready.hidden=linkBox.hidden=true
   form.append(heading,fields,warning,remote,publish,cancel,linkBox,details,discussion)
   let base,composing=false
@@ -193,6 +217,22 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
     linkBox.hidden=!links || !editing.id
     if(linkBox.hidden) return
     const linked=!!links.read(editing.id)
+    if(localFile){
+      linkStatus.textContent=linked?'Empreinte enregistrée. Choisissez un fichier pour comparer les octets.':'Aucune empreinte enregistrée.'
+      if(stale || !available){
+        file.value=''
+        linkResult.textContent=''
+      }
+      file.disabled=busy || !available || !!stale || (!linked && !editable)
+      const valid=file.files[0]?.size<=2*1024*1024
+      attach.hidden=!editable
+      attach.textContent=linked?'Remplacer l’empreinte':'Associer le fichier'
+      follow.hidden=!linked
+      follow.disabled=attach.disabled=file.disabled || !valid
+      remove.hidden=!editable || !linked
+      remove.disabled=file.disabled
+      return
+    }
     linkStatus.textContent=linked
       ? 'Version associée. Le mot de passe de votre espace sera demandé après fermeture de la session d’équipe.'
       : 'Aucun document associé.'
@@ -206,14 +246,18 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
     if(closed || !editable || busy || !editing?.id || (removing?remove:attach).disabled) return
     const action=removing?'Retirer cette liaison sans supprimer le document ?':
       (links.read(editing.id)?'Remplacer la liaison existante':'Associer cette version')+
-      ' ? L’équipe recevra une référence sans titre ni droit d’accès.'
+      (localFile?' ? Les membres pourront reconnaître ce fichier à partir de son empreinte.':' ? L’équipe recevra une référence sans titre ni droit d’accès.')
     if(!confirm(action)) return
     const {id,revision}=editing
     busy=true
     controls()
     linkResult.textContent='Vérification en cours…'
     try{
-      await links.attach(id,revision,removing)
+      if(localFile){
+        const selected=file.files[0]
+        file.value=''
+        await links.attach(id,revision,removing,selected)
+      }else await links.attach(id,revision,removing)
       if(closed) return
       if(editing.revision===revision) editing.revision++
       linkResult.textContent=removing?'Liaison retirée.':'Version associée.'
@@ -351,6 +395,7 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
       text.value=incoming.textContent=state.textContent=''
       composing=false
     }
+    file.value=''
     linkResult.textContent=''
     const source=task ?? {title:'',assignee:device,priority:'normal',status:'todo',due:'',order:project.tasks.length}
     populate(source)
@@ -367,7 +412,7 @@ export function projectPanel(root,{device,devices,role,restrictAssignees=false,l
     archive.disabled=busy || !available
     archive.textContent=project?.archived?'Désarchiver le projet':'Archiver le projet'
     archiveStatus.textContent=project?.archived?'Projet archivé. Tâches, discussions, descriptions et agenda en lecture seule.':''
-    ready.hidden=!links?.ready()
+    ready.hidden=localFile || !links?.ready()
     discard.disabled=busy
     create.hidden=!editable
     create.disabled=busy
