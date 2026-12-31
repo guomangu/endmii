@@ -14,3 +14,8 @@
 @media(max-width:480px){#drive-team-panel{padding:1rem}.drive-team .actions button{width:100%}}
 .drive-team #team-rights fieldset{margin-bottom:0;background:var(--bg)}
 .drive-team #team-rights legend{font-weight:600}
+.drive-team li :is(small,.team-trash){grid-column:1/-1}
+.drive-team li :is(input,strong){min-width:0;overflow-wrap:anywhere}
+.drive-team li input{width:100%;box-sizing:border-box}
+.drive-team li .team-trash{justify-self:end}
+@media(max-width:480px){.drive-team li{grid-template-columns:minmax(0,1fr)}}

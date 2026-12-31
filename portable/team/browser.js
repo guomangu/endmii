@@ -173,6 +173,8 @@ async function request(s,route,token,body) {
   })
   // Revocation also invalidates the administrator's session. An older poll
   // must not hide the private rotation instructions before /revoke returns.
+  if (s.driveFiles && active===s && response.status===403 && !el('workspace').hidden && !s.blocked)
+    stop(s,'Accès refusé. Document en corbeille ou droits modifiés. Téléchargez votre copie privée avant de fermer.')
   if (axum && active===s && response.status===401 && (!s.rotating || route==='revoke')) close(true)
   check(active===s && !expired(s))
   if (!response.ok) throw Object.assign(Error('Requête refusée'),{status:response.status})
@@ -603,6 +605,7 @@ function expireDownload(url) {
   },30000)
 }
 function close(timeout=false) {
+  el('drive-private')?.remove()
   const generation=++logoutGeneration
   const sessionToken=active?.token
   const interrupted=axum && sessionToken && unfinished()
@@ -1102,6 +1105,57 @@ async function authenticate(s,data,joining=false){
   }finally{popup.close()}
 }
 
+// Previous epochs are read only after a fresh login. Never give these
+// queues to teamClient: replaying them could change the restored document.
+async function previousDriveCopies(s,data){
+  const {org,space,doc,device,epoch:current}=data
+  const box=document.createElement('aside')
+  box.id='drive-private'
+  const signal=s.controller.signal
+  for(let epoch=data.epoch-1;epoch>0;epoch--){
+    check(active===s && !expired(s))
+    let old
+    try{
+      old=await openBrowserOutbox({...data,epoch},signal)
+      if(!old.size)continue
+      const text=await old.preview()
+      check(typeof text==='string')
+      const button=document.createElement('button')
+      button.id='drive-private-'+epoch
+      button.textContent='Télécharger la copie privée en clair · époque '+epoch
+      button.onclick=async()=>{
+        if(active!==s || expired(s) || s.blocked || s.rotating || !s.online || button.disabled)return
+        button.disabled=true
+        try{
+          await request(s,'pull',s.token,{org,space,doc,device,epoch:current,generation:1,channel:'text',after:s.client.after})
+          check(active===s && !expired(s) && s.online && !s.blocked && !s.rotating)
+        }catch{
+          if(active===s)status('Téléchargement refusé. Vérifiez vos droits et votre connexion.',true)
+          return
+        }finally{button.disabled=false}
+        const link=document.createElement('a')
+        link.download='copie-privee-'+epoch+'.txt'
+        link.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+        link.click()
+        expireDownload(link.href)
+      }
+      box.append(button)
+    }catch(error){
+      if(signal.aborted || error.code==='BUSY')throw error
+      const warning=document.createElement('p')
+      warning.textContent='File locale inaccessible · époque '+epoch
+      box.append(warning)
+    }finally{old?.close()}
+  }
+  check(active===s && !expired(s))
+  if(box.childElementCount){
+    const help=document.createElement('p')
+    help.textContent='Anciennes saisies locales non confirmées. Les copies restent séparées du journal actuel.'
+    box.prepend(help)
+    el('workspace').prepend(box)
+  }
+}
+
 kit.onchange = async () => {
   if (active || !kit.files.length) return
   ++logoutGeneration
@@ -1154,6 +1208,7 @@ kit.onchange = async () => {
     s.canShare=!!data.presenceKeys
     s.threads=!!data.commentKeys
     s.writer=s.threads && role!=='reader'
+    if(s.driveFiles && epoch>1)await previousDriveCopies(s,data)
     const outbox=await openBrowserOutbox(data,s.controller.signal)
     if (s!==active) return outbox.close()
     s.outbox=outbox
@@ -1261,6 +1316,7 @@ kit.onchange = async () => {
   } catch(error) {
     if (active!==s) return
     close()
+    if(axum && error.message==='Kit périmé')return status('Époque expirée. Kit périmé, demandez le nouveau kit à votre administrateur.',true)
     if (axum && !s.client) return status(relayError(error) ?? 'Connexion interrompue. Vérifiez le kit et autorisez la fenêtre de connexion avant de réessayer.',true)
     if (error.code==='BUSY') return status('Kit déjà ouvert dans un autre onglet. Fermez-le avant de réessayer.',true)
     if (error.name==='QuotaExceededError') return status('Quota local dépassé. Ouverture impossible.',true)
