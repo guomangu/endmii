@@ -65,6 +65,7 @@ sql -f migrations/008.sql
 sql -f migrations/009.sql
 sql -f migrations/010.sql
 sql -f migrations/011.sql
+sql -f migrations/012.sql
 target=$(cargo metadata --format-version=1 --locked --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
 cargo build --profile pilot --locked --bin guuu-collaboration
 if [[ ${1:-} == --drive-restore || ${1:-} == --drive-restore-test ]]; then
