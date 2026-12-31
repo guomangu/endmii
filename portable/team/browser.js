@@ -22,7 +22,7 @@ if(axum){
   el('document-choice').hidden=false
   slot.onchange=()=>{
     kit.value=''
-    el('document-example').textContent='Exemple pour Alice à la première époque · '+kitName(Number(slot.value),'alice',1)
+    el('document-example').textContent='Avec un kit du Drive, la sélection est automatique. Exemple pour Alice dans l’espace essai · '+kitName(Number(slot.value),'alice',1)
   }
   slot.onchange()
   el('warning').textContent='Choisissez un kit de test sans jeton. Les clés privées restent sur cet appareil. La connexion locale utilise un second facteur simulé.'
@@ -59,7 +59,7 @@ async function parse(file) {
   const threads=Object.hasOwn(data,'commentKeys')
   const presence=Object.hasOwn(data,'presenceKeys')
   check(!presence || threads)
-  const devices=threads ? [...originalDevices,'commenter'] : originalDevices
+  let devices=threads ? [...originalDevices,'commenter'] : originalDevices
   const selective=data.selective===true
   const configurable=Object.hasOwn(data,'members')
   const directory=new Map()
@@ -79,17 +79,24 @@ async function parse(file) {
   const documentFields=axum?'device,doc,documentSlot,epoch,'+(joined?'guestJoined,':'')+'keys,loginPrivateKey,':'device,doc,epoch,keys,'
   check(Object.keys(data).sort().join(',')===fields+documentFields+(configurable?'members,':'')+'org,'+(presence?'presenceKeys,':'')+'privateKey,role,'+(selective?'selective,':'')+'space'+(axum?'':',token'))
   const {org,space,doc,device,role,token,epoch,privateKey,authors,keys} = data
-  check(org==='atelier' && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
+  const drive=axum && typeof org==='string' && /^d_[a-f0-9]{32}$/.test(org)
+  if(drive){
+    check(space==='s_'+org.slice(2) && epoch===1 && !joined && !selective && !configurable)
+    check(Array.isArray(data.activeDevices) && data.activeDevices.every(id=>originalDevices.includes(id)))
+    devices=data.activeDevices
+  }
+  check((drive || org==='atelier') && validSpace(space,selective || axum) && hex(doc) && devices.includes(device))
   if (axum) {
     const {loginPrivateKey,documentSlot}=data
-    check([1,2,3,4].includes(documentSlot) && (space==='essai' || documentSlot===1))
+    if(drive) check(Number.isInteger(documentSlot) && documentSlot>=1 && documentSlot<=64)
+    else check([1,2,3,4].includes(documentSlot) && (space==='essai' || documentSlot===1))
     check(typeof loginPrivateKey==='string' && loginPrivateKey.length<=512 &&
       loginPrivateKey.startsWith('-----BEGIN PRIVATE KEY-----') && loginPrivateKey!==privateKey)
     const members=data.activeDevices
     check(!selective && presence && Array.isArray(members) && members.includes(device) && members.includes('admin'))
     if(joined) check(space==='essai' && data.guestJoined===true && devices.includes('guest'))
     check(members.every(id=>originalDevices.includes(id) || (joined && id==='guest')) && new Set(members).size===members.length)
-    check(epoch===originalDevices.length-members.length+1+(joined?2:0))
+    if(!drive) check(epoch===originalDevices.length-members.length+1+(joined?2:0))
   } else check(hex(token))
   check(role===(directory.get(device)?.role ?? deviceRole(device)))
   check(typeof privateKey==='string' && privateKey.length<=512 && privateKey.startsWith('-----BEGIN PRIVATE KEY-----'))
@@ -100,7 +107,7 @@ async function parse(file) {
   }
   const trusted=new Map(authors)
   check(trusted.size===devices.length)
-  if (configurable) {
+  if (drive || configurable) {
     check(new Set(trusted.values()).size===devices.length)
     for (const member of directory.values()) check(member.publicKey===trusted.get(member.device))
   }
@@ -643,6 +650,12 @@ function close(timeout=false) {
   el('workspace').hidden = el('close').hidden = true
   el('current-document').hidden=true
   el('current-document').textContent=''
+  if(slot.dataset.drive){
+    slot.querySelector('[data-added]')?.remove()
+    slot.value=slot.dataset.drive
+    delete slot.dataset.drive
+    slot.onchange()
+  }
   slot.disabled=false
   el('start').hidden = kit.disabled = false
   if (!sessionToken) return status('Session fermée.')
@@ -1103,6 +1116,18 @@ kit.onchange = async () => {
     const data=await parse(file)
     if (active!==s) return
     if(axum){
+      if(data.org!=='atelier'){
+        // The private Drive kit identifies a dynamic document. Keep the legacy
+        // selector intact, and still compare the authenticated slot on login.
+        slot.dataset.drive=slot.value
+        if(data.documentSlot>4){
+          const option=new Option('Document '+data.documentSlot,String(data.documentSlot))
+          option.dataset.added=''
+          slot.add(option)
+        }
+        slot.value=String(data.documentSlot)
+        el('document-example').textContent='Document du Drive sélectionné par le kit de '+data.device+'.'
+      }
       if(data.documentSlot!==Number(slot.value)){
         close()
         return status('Ce kit ne correspond pas au document choisi.',true)
@@ -1111,7 +1136,7 @@ kit.onchange = async () => {
       if (active!==s) return
     }
     if(axum){
-      el('current-document').textContent='Document '+data.documentSlot
+      el('current-document').textContent=(data.org==='atelier'?'Document ':'Drive · Document ')+data.documentSlot
       el('current-document').hidden=false
       delete data.loginPrivateKey
     }

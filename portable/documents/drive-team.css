@@ -1,0 +1,14 @@
+#drive-team-panel{width:min(94vw,660px);max-height:92dvh;overflow:auto}
+.drive-team :is(form,fieldset,#team-directory){display:grid;gap:.75rem}
+.drive-team :is(fieldset,details){border:1px solid var(--line);border-radius:14px;padding:.9rem;margin:0 0 1rem}
+.drive-team summary{font-weight:600;cursor:pointer}
+.drive-team details[open] summary,.drive-team .actions{margin-block:.75rem}
+.drive-team :is(button,select,input){font-size:1rem;white-space:normal}
+.drive-team :is(legend,small,p,code){color:var(--muted)}
+.drive-team #team-status{font-weight:600;color:var(--accent)}
+.drive-team #team-directory p{margin:0}
+.drive-team ul{list-style:none;padding:0;margin:0}
+.drive-team li{display:grid;grid-template-columns:1fr auto;gap:.4rem;align-items:center;padding-block:.65rem;border-top:1px solid var(--line)}
+.drive-team code{grid-column:1/-1;overflow-wrap:anywhere;font-size:.85rem}
+.drive-team a{padding:.75rem;color:var(--accent);font-weight:600}
+@media(max-width:480px){#drive-team-panel{padding:1rem}.drive-team .actions button{width:100%}}

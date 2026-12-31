@@ -32,6 +32,12 @@ L’éditeur ne contacte pas les sites liés. Vérifier l’adresse complète da
 
 Le [traitement local](rich-image.js) accepte les PNG et JPEG de 2 Mio maximum, dans la limite de 2 048 pixels par côté et de 2 millions de pixels. Chaque image est réencodée en PNG sans métadonnées source. Le PNG interne est limité à 1 Mio, avec au plus huit images. Le plafond global reste **2 Mio pour le JSON complet**, encodage base64 inclus. Une image peut donc être refusée après conversion. Réduire ses dimensions avant de réessayer. Les images restent dans les versions chiffrées et dans l’archive. Elles ne disposent pas d’une adresse de téléchargement publique.
 
+## Répertoire Équipe du Drive fictif
+
+Dans la [recette locale Axum](../../collaboration/README.md), ouvrir **Équipe** puis choisir le fichier d’accès du Drive actif, `drive-v1.json` ou `drive-v2.json`. Le [panneau](drive-team.js) utilise son ticket pour accéder au poste de confiance. La clé du fichier chiffre et déchiffre les noms dans le navigateur. Le contexte lie chaque nom au Drive, à l’espace, aux membres et, pour un document, à son identifiant. Les identifiants opaques, les membres et le nombre de documents restent visibles au relais.
+
+Créer un espace et choisir ses membres avant d’ajouter des documents vierges. **Ouvrir** lance [Équipe](../team/README.md) dans un autre onglet. Demander au poste de confiance le kit du document pour son appareil. **Verrouiller le répertoire** efface les noms du panneau et interrompt ses requêtes. Fermer séparément les sessions Équipe ouvertes. Réserver ce mode aux données fictives.
+
 ## Copie depuis le Drive fictif
 
 Le [laboratoire](../../tests/browser/README.md#drive-fictif) ouvre deux Drives fictifs v1 et v2. Lancer `node tests/browser/drive-lab.mjs` et ouvrir l’adresse locale affichée, terminée par `/drive-lab.html`. Cette page charge la simulation qui appelle `installDriveLab()` dans [app.js](../app.js). Le client vérifie l’origine, le chemin et la présence du script de laboratoire avant de charger les modules documentaires. Un paramètre d’URL ne suffit pas. Les modules optionnels et la simulation restent absents du ZIP RC58. Dans **Fichiers**, choisir **Éditer une copie** sur **Essai.md** ou **Note.txt**. [drive-panel.js](drive-panel.js) demande un mot de passe de test distinct de 12 caractères minimum. Ne saisir aucun secret réel. Seul un propriétaire de test déverrouillé peut ouvrir une copie TXT ou MD UTF-8 de 2 Mio maximum.
