@@ -56,6 +56,8 @@ Le [secours des journaux structurés](team/README.md#secours-des-journaux-struct
 
 ## Validation Linux
 
+Le [Drive de laboratoire relié à Axum](../collaboration/README.md#espaces-depuis-le-drive) permet de créer des espaces et des documents avec des comptes fictifs. Lancer `bash collaboration/check.sh --drive` depuis la racine. Le Drive ordinaire reste indépendant du relais.
+
 Les [tests de fiabilité Linux](browser/README.md#fiabilité-linux) couvrent la reprise du port des profils persistants et les captures masquées sous charge.
 
 
