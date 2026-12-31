@@ -76,6 +76,8 @@ try{
   }else if(drive){
     const {driveFlow}=await import('./drive-flow.mjs')
     await driveFlow(lab.url,url,profile.keys,restart)
+    const {recovery}=await import("./drive-recovery.mjs")
+    await recovery(profile.keys,provision,()=>relay)
   }else{
     const {structured}=await import('./structured-flow.mjs')
     for(const kind of ['rich','project'])await structured(url,join(profile.keys,kind),kind)
