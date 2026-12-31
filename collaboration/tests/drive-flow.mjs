@@ -283,6 +283,16 @@ export async function driveFlow(drive,url,keys,restart){
     assert(readFileSync(await copy.path(),'utf8')===pending)
     await copy.delete()
     await checkText(recovered)
+    phase='copie privée après retrait'
+    await p.selectOption('#team-target','alice')
+    await p.selectOption('#team-role','remove')
+    p.once('dialog',dialog=>dialog.accept())
+    await p.click('#team-change')
+    await p.locator('#team-members',{hasText:'Époque 3'}).waitFor()
+    await recovered.locator('#drive-private-1').waitFor({state:'detached'})
+    await recovered.locator('#kit:enabled').waitFor()
+    await login(recovered,'alice','alice',5,2,'deny')
+    assert.equal(await recovered.locator('#drive-private-1').count(),0)
     phase='isolation des Drives'
     await p.click('#team-lock')
     assert.equal(await p.locator('#team-docs li').count(),0)
@@ -302,10 +312,10 @@ export async function driveFlow(drive,url,keys,restart){
     await fresh.selectOption('#team-space',space)
     assert.equal(await fresh.locator('#team-space option:checked').textContent(),room)
     assert.equal(await fresh.locator('#team-docs li').count(),5)
-    assert((await row(fresh).locator('code').textContent()).startsWith(space+'/epoch-2/'+doc+'/'))
+    assert((await row(fresh).locator('code').textContent()).startsWith(space+'/epoch-3/'+doc+'/'))
     const restored=await openDoc(fresh)
     await row(fresh).locator('small',{hasText:folder}).waitFor()
-    await login(restored,'reader','reader',5,2)
+    await login(restored,'reader','reader',5,3)
     await checkText(restored)
     fifth=title+' 5'
     phase='historique après retrait et redémarrage'
