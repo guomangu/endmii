@@ -75,6 +75,8 @@ test('Témoin indépendant et refus de restauration après retrait, rejeu ou exp
   const now=Date.now()
   const clock=t.mock.method(Date,'now',()=>now+86400001)
   assert.throws(()=>readArchive(dir,file+'.new'))
+  clock.mock.mockImplementation(()=>now-60000)
+  assert.throws(()=>readArchive(dir,file+'.new'))
   clock.mock.restore()
   const current=readFileSync(dir+'/current.json')
   current[5]^=1
