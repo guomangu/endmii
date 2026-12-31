@@ -15,7 +15,8 @@ export async function driveFlow(drive,url,keys,restart){
   const secrets=[room,title,text,'PRIVATE KEY',card.secret,other.secret,card.ticket,other.ticket]
   let phase='entrée',fault=false,space,doc,posts=0
   const kit=(id,epoch=1)=>join(keys,space,epoch===1?'':'epoch-'+epoch,doc,id+'.json')
-  const row=p=>p.locator('#team-docs li').filter({hasText:title+' 5'})
+  let fifth=title+' 5'
+  const row=p=>p.locator('#team-docs li').filter({hasText:fifth})
   const ready=(p,hasText='Prêt')=>p.locator('#team-status',{hasText}).waitFor()
   async function profile(path){
     const ctx=await browser.newContext({serviceWorkers:'block'})
@@ -231,6 +232,57 @@ export async function driveFlow(drive,url,keys,restart){
     await checkText(reader)
     space=first.space
     doc=first.doc
+    phase='classement pendant édition'
+    await p.selectOption('#team-space',space)
+    const renamed=title+' classé',folder='Dossier témoin 831',pending=text+' privé 844'
+    secrets.push(folder)
+    await row(p).locator('.team-name').fill(renamed)
+    await row(p).locator('.team-rename').click()
+    fifth=renamed
+    await row(p).locator('.team-folder').fill(folder)
+    await row(p).locator('.team-move').click()
+    await row(p).locator('small',{hasText:folder}).waitFor()
+    await checkText(alice)
+    phase='publication suspendue pendant la mise en corbeille'
+    let release
+    const gate=new Promise(resolve=>{release=resolve})
+    await alice.route(url+'/append',async route=>{
+      await gate
+      await route.continue()
+    })
+    const intercepted=alice.waitForRequest(url+'/append')
+    await alice.fill('#editor',pending)
+    const late=(await intercepted).postDataJSON()
+    assert.equal(late.epoch,1)
+    p.once('dialog',dialog=>dialog.accept())
+    await row(p).locator('.team-trash').click()
+    await row(p).waitFor({state:'detached'})
+    const blocked=alice.waitForResponse(url+'/append')
+    release()
+    assert.equal((await blocked).status(),403)
+    const locked=await profile(url+'/team-axum')
+    await login(locked,'alice','alice',5,1,'deny')
+    await p.check('#team-bin')
+    await row(p).locator('.team-restore').waitFor()
+    assert.equal(await row(p).locator('a').count(),0)
+    phase='restauration et refus de réinjection'
+    p.once('dialog',dialog=>dialog.accept())
+    await row(p).locator('.team-restore').click()
+    await row(p).locator('code',{hasText:space+'/epoch-2/'+doc+'/'}).waitFor()
+    const retry=token=>p.request.post(url+'/append',{headers:{origin:url,authorization:token},data:late})
+    assert.equal((await retry(authorization)).status(),401)
+    await alice.close()
+    const recovered=await openDoc(p)
+    const authenticated=recovered.waitForRequest(url+'/pull')
+    await login(recovered,'alice','alice',5,2)
+    await checkText(recovered)
+    const current=await (await authenticated).headerValue('authorization')
+    assert(current && current!==authorization)
+    assert.equal((await retry(current)).status(),409)
+    const [copy]=await Promise.all([recovered.waitForEvent('download'),recovered.click('#drive-private-1')])
+    assert(readFileSync(await copy.path(),'utf8')===pending)
+    await copy.delete()
+    await checkText(recovered)
     phase='isolation des Drives'
     await p.click('#team-lock')
     assert.equal(await p.locator('#team-docs li').count(),0)
@@ -250,10 +302,12 @@ export async function driveFlow(drive,url,keys,restart){
     await fresh.selectOption('#team-space',space)
     assert.equal(await fresh.locator('#team-space option:checked').textContent(),room)
     assert.equal(await fresh.locator('#team-docs li').count(),5)
-    assert((await row(fresh).locator('code').textContent()).startsWith(space+'/'+doc+'/'))
+    assert((await row(fresh).locator('code').textContent()).startsWith(space+'/epoch-2/'+doc+'/'))
     const restored=await openDoc(fresh)
-    await login(restored,'reader')
+    await row(fresh).locator('small',{hasText:folder}).waitFor()
+    await login(restored,'reader','reader',5,2)
     await checkText(restored)
+    fifth=title+' 5'
     phase='historique après retrait et redémarrage'
     space=changed.space
     doc=changed.doc
