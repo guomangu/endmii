@@ -64,6 +64,20 @@ struct Document {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Manage {
+    owner: String,
+    space: String,
+    epoch: i64,
+    doc: String,
+    revision: i64,
+    operation: String,
+    metadata: Value,
+    members: Vec<Key>,
+    documents: Vec<Document>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Change {
     owner: String,
     space: String,
@@ -88,6 +102,7 @@ enum Command {
         members: Vec<Key>,
     },
     Change(Change),
+    Manage(Manage),
     Append {
         owner: String,
         epoch: i64,
@@ -351,6 +366,97 @@ async fn change(
         return Err(Status::FORBIDDEN);
     }
 
+    reserve(tx, &org, &space, epoch + 1).await?;
+    rotate(tx, org, space, epoch, expected, documents).await
+}
+
+// One epoch remains available for every future restore, even after role changes.
+// All callers hold the space lock until commit.
+async fn reserve(tx: &Transaction<'_>, org: &str, space: &str, epoch: i64) -> Result<(), Status> {
+    let count: i64 = tx
+        .query_one(
+            "SELECT count(*) FROM public.drive_documents WHERE org=$1 AND space=$2 AND trashed",
+            &[&org, &space],
+        )
+        .await
+        .map_err(db)?
+        .get(0);
+    if epoch + count > 12 {
+        return Err(CONFLICT);
+    }
+    Ok(())
+}
+
+async fn manage(
+    tx: &Transaction<'_>,
+    request: Manage,
+) -> Result<(String, String, Value, bool), Status> {
+    let Manage {
+        owner,
+        space,
+        epoch,
+        doc,
+        revision,
+        operation,
+        metadata,
+        members,
+        documents,
+    } = request;
+    let org = org(&space)?;
+    if !identity::hex64(&doc)
+        || !(1..=12).contains(&epoch)
+        || !(1..9007199254740991).contains(&revision)
+    {
+        return Err(INVALID);
+    }
+    let restore = operation == "restore";
+    let trash = operation == "trash";
+    if !restore && (!members.is_empty() || !documents.is_empty()) {
+        return Err(INVALID);
+    }
+    let bytes = match (operation.as_str(), metadata) {
+        ("rename" | "move", Value::String(v)) => {
+            let b = STANDARD.decode(&v).map_err(|_| INVALID)?;
+            if !(29..=1024).contains(&b.len()) || STANDARD.encode(&b) != v {
+                return Err(INVALID);
+            }
+            Some(b)
+        }
+        ("restore" | "trash", Value::Null) => None,
+        _ => return Err(INVALID),
+    };
+    lock(tx, &org, &space, &owner, epoch).await?;
+    let updated=tx.execute("UPDATE public.drive_documents SET revision=revision+1,trashed=$5,metadata=coalesce($6,metadata)
+         WHERE org=$1 AND space=$2 AND doc=$3 AND revision=$4 AND trashed=$7",
+         &[&org,&space,&doc,&revision,&trash,&bytes,&restore]).await.map_err(db)?;
+    if updated != 1 {
+        return Err(CONFLICT);
+    }
+    let next = epoch + i64::from(restore);
+    reserve(tx, &org, &space, next).await?;
+    if restore {
+        let expected = roster(tx, &org, &space).await?;
+        if directory(members)? != expected {
+            return Err(Status::FORBIDDEN);
+        }
+        rotate(tx, org.clone(), space.clone(), epoch, expected, documents).await?;
+    }
+    Ok((
+        org,
+        space,
+        json!({"revision":revision+1,"epoch":next}),
+        trash || restore,
+    ))
+}
+
+async fn rotate(
+    tx: &Transaction<'_>,
+    org: String,
+    space: String,
+    epoch: i64,
+    expected: Directory,
+    documents: Vec<Document>,
+) -> Result<(String, String, i64), Status> {
     let mut remaining: BTreeSet<String> = tx
         .query(
             "SELECT doc FROM public.documents WHERE org=$1 AND space=$2 FOR UPDATE",
@@ -459,10 +565,10 @@ async fn list(tx: &Transaction<'_>, owner: &str) -> Result<Value, Status> {
             WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device),
         ARRAY(SELECT encode(l.public_key,'hex') FROM public.members m LEFT JOIN public.document_logins l
             ON l.org=m.org AND l.space=m.space AND l.device=m.device AND l.doc=d.doc
-            WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device)
+            WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device),d.revision,d.trashed,d.metadata
         FROM public.drive_spaces s
         JOIN public.spaces p USING(org,space)
-        LEFT JOIN (SELECT org,space,doc,label,document_slot FROM public.drive_documents
+        LEFT JOIN (SELECT org,space,doc,label,document_slot,revision,trashed,metadata FROM public.drive_documents
             JOIN public.documents USING(org,space,doc)) d USING(org,space)
         WHERE s.owner=$1 AND NOT p.rotation_pending
         ORDER BY s.space,d.document_slot",&[&owner]).await.map_err(db)?;
@@ -492,6 +598,8 @@ async fn list(tx: &Transaction<'_>, owner: &str) -> Result<Value, Status> {
         });
         if let Some(doc) = row.get::<_, Option<String>>(3) {
             entry["documents"].as_array_mut().ok_or(UNAVAILABLE)?.push(json!({
+                "revision":row.get::<_,i64>(10),"trashed":row.get::<_,bool>(11),
+                "metadata":row.get::<_,Option<Vec<u8>>>(12).map(|b|STANDARD.encode(b)),
                 "doc":doc,"logins":keys(9)?,"label":STANDARD.encode(row.get::<_,Vec<u8>>(4)),"slot":row.get::<_,i16>(5)
             }));
         }
@@ -514,10 +622,11 @@ async fn handle(
         .await
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
     let command: Command = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-    if bytes.len() > 4096 && !matches!(command, Command::Change(_)) {
+    if bytes.len() > 4096 && !matches!(command, Command::Change(_) | Command::Manage(_)) {
         return Err(Status::PAYLOAD_TOO_LARGE);
     }
     let (Command::Change(Change { owner, .. })
+    | Command::Manage(Manage { owner, .. })
     | Command::Create { owner, .. }
     | Command::Append { owner, .. }
     | Command::List { owner }) = &command;
@@ -531,6 +640,19 @@ async fn handle(
         .map_err(db)?;
     let headers = [(header::CACHE_CONTROL, "no-store")];
     let result = match command {
+        Command::Manage(request) => {
+            let (org, space, response, purge) = manage(&tx, request).await?;
+            if purge {
+                access
+                    .relay
+                    .presence
+                    .commit_membership(tx, &org, &space)
+                    .await
+                    .map_err(super::status)?;
+                return Ok((headers, Json(response)));
+            }
+            response
+        }
         Command::Change(change_request) => {
             let (org, space, epoch) = change(&tx, &access.issuer, change_request).await?;
             access

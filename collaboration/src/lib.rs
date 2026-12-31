@@ -278,7 +278,8 @@ async fn access(tx: &Transaction<'_>, s: &Scope, lock: JournalLock) -> Result<Ac
         .query_opt(
             &format!(
                 "SELECT generation,head,comment_head FROM public.documents
-        WHERE org=$1 AND space=$2 AND doc=$3 {}",
+        WHERE org=$1 AND space=$2 AND doc=$3
+        AND NOT EXISTS (SELECT FROM public.drive_documents WHERE org=$1 AND space=$2 AND doc=$3 AND trashed) {}",
                 lock.clause()
             ),
             &[&s.org, &s.space, &s.doc],

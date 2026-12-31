@@ -163,7 +163,7 @@ synchronous_commit=on
 `)
     execute('pg_ctl',['-D',data,'-l',host+'/server.log','-w','start'])
     sql(host,'CREATE DATABASE guuu;','postgres')
-    for(let i=1;i<=11;i++){
+    for(let i=1;i<=12;i++){
       const migration=new URL('../migrations/'+String(i).padStart(3,'0')+'.sql',import.meta.url)
       sql(host,'RESET search_path;\n'+readFileSync(migration,'utf8'))
     }

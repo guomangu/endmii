@@ -60,7 +60,9 @@ pub async fn issue(
          JOIN public.members m USING (org, device)
          JOIN public.documents doc USING (org, space)
          WHERE d.org=$1 AND m.space=$2 AND doc.doc=$3 AND d.device=$4
-           AND d.subject=$5 AND NOT m.revoked FOR SHARE OF d,m,doc",
+           AND d.subject=$5 AND NOT m.revoked
+           AND NOT EXISTS (SELECT FROM public.drive_documents WHERE org=$1 AND space=$2 AND doc=$3 AND trashed)
+           FOR SHARE OF d,m,doc",
             &[org, space, doc, device, &subject],
         )
         .await
