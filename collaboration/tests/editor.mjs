@@ -77,7 +77,7 @@ async function restoreDrive(){
   const {sealPrivate,openPrivate}=await import('./recovery-private.mjs')
   const {exerciseDrive}=await import('./recovery-browser.mjs')
   const {objects}=await import('./objects.mjs')
-  const privateValues=['%PDF-','FICHIER_LIE_731','PRIVATE KEY']
+  const privateValues=['%PDF-','FICHIER_LIE_731','FICHIER_LIE_732','PRIVATE KEY']
   const confidential=data=>{for(const value of privateValues)assert(!data.includes(value))}
   const source=await objects(privateValues,confidential)
   const work=await mkdtemp('/tmp/guuu-station-')
