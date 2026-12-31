@@ -2,6 +2,8 @@
 
 ## Drive fictif
 
+Le [catalogue et sa corbeille](../../collaboration/README.md#classer-et-restaurer-un-document) nécessitent le lanceur Axum. Le poste local exige l’en-tête `X-Guuu-Catalog: 2` sur `POST /drive-team`. Les clients antérieurs reçoivent un refus explicite 426. Une mutation sur une révision périmée renvoie 409.
+
 Le [Drive de laboratoire relié à Axum](../../collaboration/README.md#espaces-depuis-le-drive) permet de créer des espaces et des documents avec des comptes fictifs. Lancer `bash collaboration/check.sh --drive` depuis la racine. Le Drive ordinaire reste indépendant du relais.
 
 Depuis la racine, lancer `node tests/browser/drive-lab.mjs` et ouvrir l’URL affichée. Arrêter avec Ctrl+C. Le [serveur](drive-lab.mjs) ajoute au HTML de `/drive-lab.html` une entrée de test explicite et la feuille de style du panneau. Le JavaScript du client est servi octet pour octet depuis les sources. La racine ordinaire reste inactive, même avec `?documents=1`. La [simulation](drive-fixture.js) utilise les enveloppes et journaux du Drive avec un transport S3 en mémoire. Seuls les propriétaires créés par cette simulation reçoivent le bouton. Ne fournir aucun secret réel. Voir les [limites de reprise](../../portable/documents/README.md#copie-depuis-le-drive-fictif).
