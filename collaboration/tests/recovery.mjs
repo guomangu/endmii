@@ -41,9 +41,9 @@ async function restoreState(target,s3,{dump:state,objects:blobs},verify){
   assert(JSON.stringify(copied)===JSON.stringify(blobs),'Relecture objets divergente')
 }
 export function recover(target,s3,authority,file,open){
-  return withFrozenArchive(authority,file,async(data,verify)=>{
+  return withFrozenArchive(authority,file,async(data,verify,consume)=>{
     await restoreState(target,s3,data,verify)
-    verify()
+    consume()
     return open()
   })
 }
@@ -58,6 +58,7 @@ export async function exerciseRecovery({host,s3,sql,privateValues,confidential,r
     await checkpoint(host,s3,authority,old)
     await witness(authority,await dump(host))
     const previous=await readArchive(authority,old)
+    await assert.rejects(withFrozenArchive(authority,old,async()=>{}))
     sql("UPDATE members SET revoked=true WHERE org='httpteam' AND device='beta'")
     const start=performance.now()
     const counts=await checkpoint(host,s3,authority,file)
@@ -93,6 +94,7 @@ export async function exerciseRecovery({host,s3,sql,privateValues,confidential,r
           assert(result.status===0 && result.stdout.trim()==='0|0|t')
           await replay(target,replacement)
         })
+        await assert.rejects(withFrozenArchive(authority,file,async()=>{}))
         console.log('Secours PG et S3 · messages vérifiés '+counts.rows+', objets '+counts.blobs+
           ', sauvegarde et arrêt '+Math.round(since-start)+' ms, contrôles et reprise '+Math.round(performance.now()-since)+' ms')
       }finally{await replacement.close()}

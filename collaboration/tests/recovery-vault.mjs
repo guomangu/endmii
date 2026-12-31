@@ -227,11 +227,17 @@ export async function withFrozenArchive(dir,file,run){
   mkdirSync(lock,{mode:0o700})
   try{
     const data=inspect(dir,file,true)
+    const marker=dir+'/activated-'+authority(dir).count
+    check(!present(marker))
     const verify=()=>{
       const {statement}=authority(dir)
       check(statement.frozen===true && Date.now()-statement.issued<=86400000 &&
         statement.dump===digest(bytes(data.dump)))
     }
-    return await run(data,verify)
+    const consume=()=>{
+      verify()
+      publish(marker,Buffer.from(digest(bytes(data.dump))))
+    }
+    return await run(data,verify,consume)
   }finally{rmdirSync(lock)}
 }
