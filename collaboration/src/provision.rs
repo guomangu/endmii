@@ -9,7 +9,10 @@ use ed25519_dalek::VerifyingKey;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, env};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env,
+};
 use tokio_postgres::Transaction;
 
 type Directory = BTreeMap<String, Vec<u8>>;
@@ -53,6 +56,26 @@ struct Key {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Document {
+    doc: String,
+    logins: Vec<Key>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    owner: String,
+    space: String,
+    epoch: i64,
+    target: String,
+    role: String,
+    history: bool,
+    members: Vec<Key>,
+    documents: Vec<Document>,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Command {
     List {
@@ -64,8 +87,10 @@ enum Command {
         label: String,
         members: Vec<Key>,
     },
+    Change(Change),
     Append {
         owner: String,
+        epoch: i64,
         space: String,
         label: String,
         doc: String,
@@ -190,27 +215,187 @@ async fn create(
     .await
     .map_err(db)?;
     for (device, key) in members {
-        let subject = format!("u_{device}");
-        tx.execute(
-            "INSERT INTO public.devices(org,device,subject,public_key) VALUES ($1,$2,$3,$4)",
-            &[&org, &device, &subject, &key],
-        )
-        .await
-        .map_err(db)?;
-        tx.execute(
-            "INSERT INTO public.oidc_identities(issuer,sub,org,subject) VALUES ($1,$2,$3,$4)",
-            &[&issuer, &device, &org, &subject],
-        )
-        .await
-        .map_err(db)?;
-        tx.execute(
-            "INSERT INTO public.members(org,space,device,role) VALUES ($1,$2,$3,$4)",
-            &[&org, &space, &device, &role(&device)?],
-        )
-        .await
-        .map_err(db)?;
+        enrol(tx, issuer, &org, space, &device, &key, role(&device)?).await?;
     }
     Ok(json!({"space":space}))
+}
+
+async fn enrol(
+    tx: &Transaction<'_>,
+    issuer: &str,
+    org: &str,
+    space: &str,
+    device: &str,
+    key: &[u8],
+    grant: &str,
+) -> Result<(), Status> {
+    let subject = format!("u_{device}");
+    tx.execute(
+        "INSERT INTO public.devices(org,device,subject,public_key) VALUES ($1,$2,$3,$4)",
+        &[&org, &device, &subject, &key],
+    )
+    .await
+    .map_err(db)?;
+    tx.execute(
+        "INSERT INTO public.oidc_identities(issuer,sub,org,subject) VALUES ($1,$2,$3,$4)",
+        &[&issuer, &device, &org, &subject],
+    )
+    .await
+    .map_err(db)?;
+    tx.execute(
+        "INSERT INTO public.members(org,space,device,role) VALUES ($1,$2,$3,$4)",
+        &[&org, &space, &device, &grant],
+    )
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
+// The same space lock fences document creation, membership changes, logins,
+// reads and writes. A missing owner binding is not a concurrent modification.
+async fn lock(
+    tx: &Transaction<'_>,
+    org: &str,
+    space: &str,
+    owner: &str,
+    epoch: i64,
+) -> Result<(), Status> {
+    let row=tx.query_opt(
+        "SELECT s.epoch,s.rotation_pending FROM public.drive_spaces JOIN public.spaces s USING(org,space)
+         WHERE org=$1 AND space=$2 AND owner=$3 FOR UPDATE OF s",
+        &[&org,&space,&owner]
+    ).await.map_err(db)?.ok_or(Status::FORBIDDEN)?;
+    if row.get::<_, i64>(0) != epoch || row.get::<_, bool>(1) {
+        return Err(CONFLICT);
+    }
+    Ok(())
+}
+
+async fn register_logins(
+    tx: &Transaction<'_>,
+    org: &str,
+    space: &str,
+    doc: &str,
+    logins: Directory,
+) -> Result<(), Status> {
+    for (device, key) in logins {
+        tx.execute(
+            "INSERT INTO public.document_logins(org,space,doc,device,public_key) VALUES ($1,$2,$3,$4,$5)",
+            &[&org,&space,&doc,&device,&key]
+        ).await.map_err(db)?;
+    }
+    Ok(())
+}
+
+async fn change(
+    tx: &Transaction<'_>,
+    issuer: &str,
+    request: Change,
+) -> Result<(String, String, i64), Status> {
+    let Change {
+        owner,
+        space,
+        epoch,
+        target,
+        role: grant,
+        history,
+        members,
+        documents,
+    } = request;
+    let org = org(&space)?;
+    role(&target)?;
+    if target == "admin" || !matches!(grant.as_str(), "editor" | "reader" | "commenter" | "remove")
+    {
+        return Err(Status::FORBIDDEN);
+    }
+    if !(1..12).contains(&epoch) || documents.len() > 64 {
+        return Err(CONFLICT);
+    }
+    lock(tx, &org, &space, &owner, epoch).await?;
+    let mut expected = roster(tx, &org, &space).await?;
+    let supplied = directory(members)?;
+    let current=tx.query_opt(
+        "SELECT role,revoked FROM public.members WHERE org=$1 AND space=$2 AND device=$3 FOR UPDATE",
+        &[&org,&space,&target]
+    ).await.map_err(db)?;
+    if let Some(row) = current {
+        // Never reactivate an old device, nor rotate on a no-op role change.
+        if history || row.get::<_, bool>(1) || row.get::<_, String>(0) == grant {
+            return Err(CONFLICT);
+        }
+        if grant == "remove" {
+            expected.remove(&target);
+            tx.execute(
+                "UPDATE public.members SET revoked=true WHERE org=$1 AND space=$2 AND device=$3",
+                &[&org, &space, &target],
+            )
+            .await
+            .map_err(db)?;
+        } else {
+            tx.execute(
+                "UPDATE public.members SET role=$4 WHERE org=$1 AND space=$2 AND device=$3",
+                &[&org, &space, &target, &grant],
+            )
+            .await
+            .map_err(db)?;
+        }
+    } else {
+        if !history || grant == "remove" {
+            return Err(Status::FORBIDDEN);
+        }
+        let key = supplied.get(&target).ok_or(INVALID)?;
+        enrol(tx, issuer, &org, &space, &target, key, &grant).await?;
+        expected.insert(target, key.clone());
+    }
+    if expected != supplied {
+        return Err(Status::FORBIDDEN);
+    }
+
+    let mut remaining: BTreeSet<String> = tx
+        .query(
+            "SELECT doc FROM public.documents WHERE org=$1 AND space=$2 FOR UPDATE",
+            &[&org, &space],
+        )
+        .await
+        .map_err(db)?
+        .into_iter()
+        .map(|r| r.get(0))
+        .collect();
+    if remaining.len() != documents.len() {
+        return Err(CONFLICT);
+    }
+    tx.execute(
+        "DELETE FROM public.document_logins WHERE org=$1 AND space=$2",
+        &[&org, &space],
+    )
+    .await
+    .map_err(db)?;
+    for document in documents {
+        if !remaining.remove(&document.doc) {
+            return Err(CONFLICT);
+        }
+        let logins = directory(document.logins)?;
+        if logins.keys().ne(expected.keys()) {
+            return Err(Status::FORBIDDEN);
+        }
+        register_logins(tx, &org, &space, &document.doc, logins).await?;
+    }
+    // OIDC challenges begun before commit must be refused, including those
+    // whose holder still has the same role and has received the new kit.
+    tx.execute(
+        "UPDATE public.spaces SET epoch=epoch+1,rotation_xid=pg_current_xact_id()
+        WHERE org=$1 AND space=$2",
+        &[&org, &space],
+    )
+    .await
+    .map_err(db)?;
+    tx.execute(
+        "DELETE FROM public.sessions WHERE org=$1 AND space=$2",
+        &[&org, &space],
+    )
+    .await
+    .map_err(db)?;
+    Ok((org, space, epoch + 1))
 }
 
 async fn append(
@@ -218,6 +403,7 @@ async fn append(
     owner: &str,
     space: &str,
     doc: &str,
+    epoch: i64,
     title: Vec<u8>,
     logins: Directory,
 ) -> Result<Value, Status> {
@@ -225,9 +411,7 @@ async fn append(
     if !identity::hex64(doc) {
         return Err(INVALID);
     }
-    tx.query_opt("SELECT 1 FROM public.drive_spaces JOIN public.spaces s USING(org,space)
-        WHERE org=$1 AND space=$2 AND owner=$3 AND NOT s.rotation_pending AND s.epoch=1 FOR UPDATE OF s",
-        &[&org,&space,&owner]).await.map_err(db)?.ok_or(Status::FORBIDDEN)?;
+    lock(tx, &org, space, owner, epoch).await?;
     let members = roster(tx, &org, space).await?;
     if members.keys().ne(logins.keys()) || logins.values().any(|k| members.values().any(|v| v == k))
     {
@@ -260,34 +444,55 @@ async fn append(
     )
     .await
     .map_err(db)?;
-    for (device, key) in logins {
-        tx.execute("INSERT INTO public.document_logins(org,space,doc,device,public_key) VALUES ($1,$2,$3,$4,$5)",&[&org,&space,&doc,&device,&key]).await.map_err(db)?;
-    }
+    register_logins(tx, &org, space, doc, logins).await?;
     Ok(json!({"doc":doc,"slot":slot}))
 }
 
 async fn list(tx: &Transaction<'_>, owner: &str) -> Result<Value, Status> {
-    // One statement snapshot. Do not return keys, login rows or journal bodies.
+    // One statement snapshot. Only the private station gets the active
+    // public keys for recovery after an acknowledgement was lost.
     let rows=tx.query("SELECT s.space,s.label,
         ARRAY(SELECT m.device FROM public.members m WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device),
-        d.doc,d.label,d.document_slot FROM public.drive_spaces s
+        d.doc,d.label,d.document_slot,p.epoch,
+        ARRAY(SELECT m.role FROM public.members m WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device),
+        ARRAY(SELECT encode(k.public_key,'hex') FROM public.members m JOIN public.devices k USING(org,device)
+            WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device),
+        ARRAY(SELECT encode(l.public_key,'hex') FROM public.members m LEFT JOIN public.document_logins l
+            ON l.org=m.org AND l.space=m.space AND l.device=m.device AND l.doc=d.doc
+            WHERE m.org=s.org AND m.space=s.space AND NOT m.revoked ORDER BY m.device)
+        FROM public.drive_spaces s
         JOIN public.spaces p USING(org,space)
         LEFT JOIN (SELECT org,space,doc,label,document_slot FROM public.drive_documents
             JOIN public.documents USING(org,space,doc)) d USING(org,space)
-        WHERE s.owner=$1 AND NOT p.rotation_pending AND p.epoch=1
+        WHERE s.owner=$1 AND NOT p.rotation_pending
         ORDER BY s.space,d.document_slot",&[&owner]).await.map_err(db)?;
     let mut spaces = BTreeMap::new();
     for row in rows {
         let space: String = row.get(0);
+        let members: Vec<String> = row.get(2);
+        let keys = |index: usize| -> Result<Vec<Value>, Status> {
+            let values: Vec<String> = row.try_get(index).map_err(|_| UNAVAILABLE)?;
+            if members.len() != values.len() {
+                return Err(UNAVAILABLE);
+            }
+            Ok(members
+                .iter()
+                .zip(values)
+                .map(|(device, key)| json!({"device":device,"key":key}))
+                .collect())
+        };
+        let signers = keys(8)?;
         let entry = spaces.entry(space.clone()).or_insert_with(|| {
+
+            let roles:BTreeMap<_,_>=members.iter().zip(row.get::<_,Vec<String>>(7)).collect();
             json!({
-                "space":space,"label":STANDARD.encode(row.get::<_,Vec<u8>>(1)),
-                "members":row.get::<_,Vec<String>>(2),"documents":[]
+                "epoch":row.get::<_,i64>(6),"roles":roles,"space":space,"label":STANDARD.encode(row.get::<_,Vec<u8>>(1)),
+                "members":members,"signers":signers,"documents":[]
             })
         });
         if let Some(doc) = row.get::<_, Option<String>>(3) {
             entry["documents"].as_array_mut().ok_or(UNAVAILABLE)?.push(json!({
-                "doc":doc,"label":STANDARD.encode(row.get::<_,Vec<u8>>(4)),"slot":row.get::<_,i16>(5)
+                "doc":doc,"logins":keys(9)?,"label":STANDARD.encode(row.get::<_,Vec<u8>>(4)),"slot":row.get::<_,i16>(5)
             }));
         }
     }
@@ -305,12 +510,17 @@ async fn handle(
     if !req.headers().contains_key(header::ORIGIN) {
         return Err(Status::FORBIDDEN);
     }
-    let bytes = to_bytes(req.into_body(), 4096)
+    let bytes = to_bytes(req.into_body(), 40 * 1024)
         .await
         .map_err(|_| Status::PAYLOAD_TOO_LARGE)?;
     let command: Command = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-    let (Command::Create { owner, .. } | Command::Append { owner, .. } | Command::List { owner }) =
-        &command;
+    if bytes.len() > 4096 && !matches!(command, Command::Change(_)) {
+        return Err(Status::PAYLOAD_TOO_LARGE);
+    }
+    let (Command::Change(Change { owner, .. })
+    | Command::Create { owner, .. }
+    | Command::Append { owner, .. }
+    | Command::List { owner }) = &command;
     if owner != "v1" && owner != "v2" {
         return Err(INVALID);
     }
@@ -319,7 +529,18 @@ async fn handle(
     tx.batch_execute("SET LOCAL synchronous_commit = on")
         .await
         .map_err(db)?;
+    let headers = [(header::CACHE_CONTROL, "no-store")];
     let result = match command {
+        Command::Change(change_request) => {
+            let (org, space, epoch) = change(&tx, &access.issuer, change_request).await?;
+            access
+                .relay
+                .presence
+                .commit_membership(tx, &org, &space)
+                .await
+                .map_err(super::status)?;
+            return Ok((headers, Json(json!({"epoch":epoch}))));
+        }
         Command::Create {
             owner,
             space,
@@ -338,6 +559,7 @@ async fn handle(
         }
         Command::Append {
             owner,
+            epoch,
             space,
             doc,
             label: title,
@@ -348,6 +570,7 @@ async fn handle(
                 &owner,
                 &space,
                 &doc,
+                epoch,
                 label(&title)?,
                 directory(logins)?,
             )
@@ -356,5 +579,5 @@ async fn handle(
         Command::List { owner } => list(&tx, &owner).await?,
     };
     tx.commit().await.map_err(db)?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)))
+    Ok((headers, Json(result)))
 }
