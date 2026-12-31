@@ -370,12 +370,13 @@ async fn change(
     rotate(tx, org, space, epoch, expected, documents).await
 }
 
-// One epoch remains available for every future restore, even after role changes.
+// Count after mutation: a removal or restore consumes its own reserved epoch.
 // All callers hold the space lock until commit.
 async fn reserve(tx: &Transaction<'_>, org: &str, space: &str, epoch: i64) -> Result<(), Status> {
     let count: i64 = tx
         .query_one(
-            "SELECT count(*) FROM public.drive_documents WHERE org=$1 AND space=$2 AND trashed",
+            "SELECT (SELECT count(*) FROM public.drive_documents WHERE org=$1 AND space=$2 AND trashed)
+                  + (SELECT count(*) FROM public.members WHERE org=$1 AND space=$2 AND NOT revoked AND role<>'admin')",
             &[&org, &space],
         )
         .await
