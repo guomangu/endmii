@@ -26,8 +26,29 @@ test('Poste Drive vierge, retrait, archives croisées et chemins privés',async 
       return Response.json({space})
     }
     if(p.action==='append'){
-      room.documents.push({doc,label,slot:1,logins:p.logins})
+      room.documents.push({doc,label,slot:1,logins:p.logins,revision:1,trashed:false,metadata:null})
       return Response.json({doc,slot:1})
+    }
+    if(p.action==='manage'){
+      const entry=room.documents[0]
+      assert.equal(p.owner,'v1')
+      assert.equal(p.revision,entry.revision)
+      assert.equal(p.epoch,room.epoch)
+      assert.equal(p.doc,doc)
+      if(p.operation==='restore'){
+        room.epoch++
+        room.signers=p.members
+        entry.logins=p.documents[0].logins
+        entry.trashed=false
+      }else{
+        assert.deepEqual(p.members,[])
+        assert.deepEqual(p.documents,[])
+        if(p.operation==='trash')entry.trashed=true
+        else entry.metadata=p.metadata
+      }
+      entry.revision++
+      if(entry.revision===5)throw Error('Accusé perdu')
+      return Response.json({epoch:room.epoch,revision:entry.revision})
     }
     room={...room,epoch:2,members:['admin'],roles:{admin:'admin'},signers:p.members}
     room.documents[0].logins=p.documents[0].logins
@@ -39,6 +60,33 @@ test('Poste Drive vierge, retrait, archives croisées et chemins privés',async 
   await apply(ticket,{action:'create',space,label,members:['admin','bob']})
   await apply(ticket,{action:'append',space,epoch:1,doc,label})
   await apply(ticket,{action:'change',space,epoch:1,target:'bob',role:'remove',history:false})
+  const metadata=Buffer.alloc(1024,3).toString('base64')
+  const manage=(revision,operation,metadata=null)=>apply(ticket,{action:'manage',space,epoch:2,doc,revision,operation,metadata})
+  await assert.rejects(manage(1,'rename',Buffer.alloc(1025).toString('base64')))
+  await assert.rejects(manage(1,'move','clair'))
+  await assert.rejects(manage(1,'restore'))
+  assert.deepEqual(await manage(1,'rename',label),{revision:2,epoch:2})
+  await assert.rejects(manage(1,'rename',metadata),{code:'CONFLICT'})
+  const raced=station(keys,'c'.repeat(64),()=> 'http://127.0.0.1:9000',async(url,init)=>
+    JSON.parse(init.body).action==='manage'?new Response(null,{status:409}):request(url,init))
+  await assert.rejects(raced(ticket,{action:'manage',space,epoch:2,doc,revision:2,operation:'move',metadata}),
+    {code:'CONFLICT'})
+  assert.deepEqual(await manage(2,'move',metadata),{revision:3,epoch:2})
+  await assert.rejects(manage(3,'trash',label))
+  assert.deepEqual(await manage(3,'trash'),{revision:4,epoch:2})
+  await assert.rejects(manage(4,'rename',label))
+  await assert.rejects(manage(4,'restore'))
+  assert.equal(room.epoch,3)
+  assert.ok(!existsSync(keys+'/'+space+'/epoch-3'))
+  const recovered=await start(keys)(ticket,{action:'list'})
+  assert.deepEqual(recovered.spaces[0].documents,[{doc,label,slot:1,revision:5,trashed:false,metadata}])
+  await assert.rejects(manage(4,'restore'),{code:'CONFLICT'})
+  const kit=epoch=>JSON.parse(readFileSync(keys+'/'+space+'/epoch-'+epoch+'/'+doc+'/admin.json'))
+  assert.ok(kit(2).loginPrivateKey!==kit(3).loginPrivateKey)
+  for(const channel of ['keys','commentKeys','presenceKeys']){
+    assert.equal(kit(3)[channel].length,3)
+    assert.ok(kit(3)[channel][2][1]!==kit(2)[channel][1][1])
+  }
   const save=()=>sealPrivate(keys,files,archive,key,digest)
   const load=(file=archive,secret=key,ref=digest)=>openPrivate(next,out,file,secret,ref)
   await save()
@@ -66,13 +114,14 @@ test('Poste Drive vierge, retrait, archives croisées et chemins privés',async 
   await load()
   await assert.rejects(load())
   const result=await start(next)(ticket,{action:'list'})
+  assert.deepEqual(result,recovered)
   assert.deepEqual(result.spaces[0].retired,['bob'])
   const dir=next+'/.station-v1/'+space
-  for(const path of [dir,dir+'/epoch-2-1000']){
+  for(const path of [dir,dir+'/epoch-3-1000']){
     assert.match(JSON.parse(readFileSync(path+'/members.json')).signers.bob,/^-----BEGIN PUBLIC KEY-----/)
   }
   assert.ok(!existsSync(next+'/'+space+'/'+doc))
-  assert.ok(!existsSync(next+'/'+space+'/epoch-2/'+doc+'/bob.json'))
+  assert.ok(!existsSync(next+'/'+space+'/epoch-3/'+doc+'/bob.json'))
   assert.equal(readFileSync(out+'/linked.txt','utf8'),'fictif')
   assert.equal(readFileSync(out+'/original.pdf','utf8'),'%PDF-1.7')
 })
