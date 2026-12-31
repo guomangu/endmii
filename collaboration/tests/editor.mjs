@@ -3,7 +3,7 @@ import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createInterface} from 'node:readline'
-import {mkdir,copyFile,writeFile,rm} from 'node:fs/promises'
+import {mkdir,copyFile,writeFile,rm,mkdtemp,cp} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
@@ -11,9 +11,10 @@ import {randomBytes,randomUUID} from 'node:crypto'
 import {restartCluster} from './restart.mjs'
 import {viewerAssets} from '../../tests/studio/viewer-assets.mjs'
 import {profiles} from './profiles.mjs'
-const drive=['--drive','--drive-test'].includes(process.argv[3])
+const recovery=['--drive-restore','--drive-restore-test'].includes(process.argv[3])
+const drive=recovery || ['--drive','--drive-test'].includes(process.argv[3])
 const manual=['--manual','--drive'].includes(process.argv[3])
-const provision=drive?randomBytes(32).toString('hex'):null
+let provision=drive?randomBytes(32).toString('hex'):null
 const root=process.env.PGHOST
 assert.match(root,/^\/tmp\/guuu-pg-[A-Za-z0-9]{9}$/)
 const ui=join(root,'ui')
@@ -30,10 +31,13 @@ await writeFile(join(ui,'viewer.js'),code,{flag:'wx',mode:0o600})
 await writeFile(join(ui,'studio.css'),css,{flag:'wx',mode:0o600})
 const profile=await profiles(!manual,drive)
 let child,closed,logs,relay,lab
-async function start(){
+async function start(host=root,storage){
+  const assets=join(host,'ui')
+  if(host!==root)await cp(ui,assets,{recursive:true,errorOnExist:true,force:false})
   child=spawn(process.argv[2],[],{stdio:['ignore','pipe','pipe'],env:{...process.env,
   ...(drive?{GUUU_DRIVE_PROVISION:provision}:{}),
-  GUUU_TEAM_ASSETS:ui,GUUU_OIDC_ISSUER:profile.issuer,GUUU_OIDC_JWKS:JSON.stringify(profile.jwks)}})
+  PGHOST:host,PGDATA:host+'/data',...storage?.env,
+  GUUU_TEAM_ASSETS:assets,GUUU_OIDC_ISSUER:profile.issuer,GUUU_OIDC_JWKS:JSON.stringify(profile.jwks)}})
   closed=once(child,'close')
   logs=''
   for(const pipe of [child.stdout,child.stderr])pipe.on('data',chunk=>{logs+=chunk})
@@ -59,20 +63,84 @@ async function restart(){
   restartCluster()
   return start()
 }
-try{
-  const url=await start()
-  if(drive){
-    const {station}=await import('./drive-station.mjs')
-    const {startDriveLab}=await import('../../tests/browser/drive-lab.mjs')
-    lab=await startDriveLab(await station(profile.keys,provision,()=>relay))
+async function openLab(keys){
+  const {station}=await import('./drive-station.mjs')
+  const {startDriveLab}=await import('../../tests/browser/drive-lab.mjs')
+  return startDriveLab(await station(keys,provision,()=>relay))
+}
+async function promptClose(){
+  const prompt=createInterface({input:process.stdin})
+  try{await Promise.race([once(prompt,'line'),once(prompt,'close'),closed])}finally{prompt.close()}
+}
+async function restoreDrive(){
+  const {moveDrive}=await import('./recovery-drive.mjs')
+  const {sealPrivate,openPrivate}=await import('./recovery-private.mjs')
+  const {exerciseDrive}=await import('./recovery-browser.mjs')
+  const {objects}=await import('./objects.mjs')
+  const privateValues=['%PDF-','FICHIER_LIE_731','PRIVATE KEY']
+  const confidential=data=>{for(const value of privateValues)assert(!data.includes(value))}
+  const source=await objects(privateValues,confidential)
+  const work=await mkdtemp('/tmp/guuu-station-')
+  try{
+    const files=work+'/originals',dir=work+'/server',keys=work+'/new-kits',copies=work+'/copies'
+    const archive=work+'/station.guuu',key=work+'/station.key'
+    await mkdir(files,{mode:0o700})
+    await mkdir(dir,{mode:0o700})
+    await start(root,source)
+    lab=await openLab(profile.keys)
+    const previous=await exerciseDrive(lab.url,relay,profile.keys,files)
+    await lab.close()
+    lab=null
+    await stop()
+    const before=performance.now()
+    async function restoreStation(digest){
+      await sealPrivate(profile.keys,files,archive,key,digest)
+      await rm(profile.keys,{recursive:true})
+      await rm(files,{recursive:true})
+      await openPrivate(keys,copies,archive,key,digest)
+    }
+    async function checkRestored(target,storage){
+      provision=randomBytes(32).toString('hex')
+      try{
+        await start(target,storage)
+        lab=await openLab(keys)
+        await exerciseDrive(lab.url,relay,keys,copies,previous)
+        previous.revoked.fill(0)
+        console.log('Drive restauré · deux documents, rotation, retrait, projet, agenda et fichiers vérifiés en '+Math.round(performance.now()-before)+' ms')
+        if(process.argv[3]==='--drive-restore'){
+          console.log('Drive fictif restauré',lab.url+'/drive-lab.html','Carte drive-v1.json et kits',keys)
+          console.log('Originaux privés',copies,'· utilisez Alice ou admin. Entrée pour fermer et tout effacer.')
+          await promptClose()
+        }
+      }finally{
+        await lab?.close()
+        lab=null
+        await stop()
+      }
+    }
+    await moveDrive(root,source,dir,restoreStation,checkRestored,{privateValues,confidential})
+  }finally{
+    await source.close()
+    await rm(work,{recursive:true})
   }
+}
+try{
+  if(recovery)await restoreDrive()
+  else await exercise()
+}finally{
+  try{await lab?.close()}finally{try{await stop()}finally{await profile.close()}}
+}
+await rm(ui,{recursive:true})
+
+async function exercise(){
+  const url=await start()
+  if(drive)lab=await openLab(profile.keys)
   if(manual){
     if(drive)console.log('Drive fictif',lab.url+'/drive-lab.html','Ouvrir Équipe avec drive-v1.json ou drive-v2.json.')
 
     console.log('Équipe locale',url+'/team-axum','Kits temporaires',profile.keys)
     console.log('Choisissez un kit par profil et le même nom chez le fournisseur fictif. Entrée pour fermer.')
-    const prompt=createInterface({input:process.stdin})
-    try{await Promise.race([once(prompt,'line'),once(prompt,'close'),closed])}finally{prompt.close()}
+    await promptClose()
   }else if(drive){
     const {driveFlow}=await import('./drive-flow.mjs')
     await driveFlow(lab.url,url,profile.keys,restart)
@@ -90,7 +158,4 @@ try{
     const {invitationFlow}=await import('./invitation-flow.mjs')
     await invitationFlow(current,profile.keys)
   }
-}finally{
-  try{await lab?.close()}finally{try{await stop()}finally{await profile.close()}}
 }
-await rm(ui,{recursive:true})
