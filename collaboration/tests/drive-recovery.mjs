@@ -14,16 +14,19 @@ export async function recovery(keys,secret,relay){
   const command={action:'change',space,epoch:1,target:'bob',role:'reader',history:true}
   const docs=[doc(),doc()]
   const kit=(id,device)=>join(keys,space,'epoch-2',id,device+'.json')
-  let before=false,after=false
+  let before=false,after=false,previousLogin
   const send=station(keys,secret,relay,async(url,init)=>{
     const data=JSON.parse(init.body)
+    if(data.action==='append')previousLogin=data.logins[0].key
     if(data.action!=='change')return fetch(url,init)
     if(!before){
       before=true
       throw Error('Coupure avant écriture')
     }
     const submit=body=>fetch(url,{...init,body:JSON.stringify(body)})
-    for(const edit of [{history:false},{role:'admin'},{owner:'v1'},
+    const reused=structuredClone(data.documents)
+    reused[0].logins[0].key=previousLogin
+    for(const edit of [{documents:reused},{history:false},{role:'admin'},{owner:'v1'},
       {documents:data.documents.slice(1)},{documents:[data.documents[0],data.documents[0]]},
       {target:'admin'},{epoch:2}]){
       const response=await submit({...data,...edit})
