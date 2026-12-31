@@ -317,7 +317,7 @@ export function station(keys,provisionSecret,relay,request=fetch){
         else check(metadata===null)
         command={action,space,epoch,doc,revision,operation,metadata}
         if(operation!=='restore'){
-          if(operation==='trash')check(epoch+reserved<12)
+          if(operation==='trash')check(epoch+reserved+room.members.length-1<12)
           const result=await send({...command,members:[],documents:[]})
           check(fields(result,'epoch,revision') && result.epoch===epoch && result.revision===revision+1)
           return result
@@ -330,6 +330,7 @@ export function station(keys,provisionSecret,relay,request=fetch){
         check(history===added && !(added && role==='remove') && role!==room.roles[target])
         if(role==='remove')delete roles[target]
         else roles[target]=role
+        check(epoch+reserved+Object.keys(roles).length<=12)
         command={action,space,epoch,target,role,history}
       }
       // Restore rotates every document, including those still in the trash.

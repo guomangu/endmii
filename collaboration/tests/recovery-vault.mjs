@@ -160,6 +160,7 @@ function positions(dump){
     check(typeof row.revoked==='boolean')
     if(row.revoked)values[JSON.stringify(['revoked',row.org,row.space,row.device])]=[1]
   }
+  for(const row of dump.tables.drive_documents)values[JSON.stringify(['catalogue',row.org,row.space,row.doc])]=[row.revision]
   for(const row of dump.tables.documents)values[JSON.stringify([row.org,row.space,row.doc])]=
     [Number(row.generation),Number(row.head),Number(row.comment_head)]
   check(Object.values(values).every(list=>list.every(n=>Number.isSafeInteger(n) && n>=0)))
