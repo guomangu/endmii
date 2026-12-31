@@ -52,6 +52,16 @@ Après installation des dépendances ci-dessus, lancer `bash collaboration/check
 
 Le navigateur chiffre les libellés. Le poste Node de confiance détient les cartes et les kits en clair et communique avec Axum par une autorisation temporaire distincte. Le relais connaît les identifiants, rôles, clés publiques et tailles. Toute personne disposant des fichiers privés et du simulacre d’identité local peut en exercer les droits. Ce scénario ne doit utiliser aucune donnée réelle. La [recette automatisée](tests/README.md#drive-et-provisionnement) vérifie la reprise pendant la vie du banc.
 
+### Classer et restaurer un document
+
+Dans le panneau Équipe, saisir un nom puis choisir **Renommer**, ou indiquer un dossier et choisir **Déplacer**. Vider le dossier ramène le document à la racine du même espace. Le classement utilise un seul niveau. Les noms et dossiers sont chiffrés ensemble. Le relais connaît les numéros de révision et le passage en corbeille. Les opérations sur le catalogue n’écrivent pas dans le texte du document. Si une autre fenêtre a modifié la version affichée, actualiser et vérifier la nouvelle valeur avant de recommencer.
+
+**Mettre à la corbeille** suspend la lecture et l’écriture côté relais. Les copies déjà reçues restent sur les appareils. **Afficher la corbeille** puis **Restaurer** crée une nouvelle époque pour tout l’espace. Remettre de nouveaux kits aux appareils encore autorisés. La restauration garde le journal et le classement. Une ancienne écriture signée reste refusée, même avec une nouvelle session.
+
+En cas de saisie non publiée sur une note, conserver une copie privée avant de fermer la fenêtre. Pour une file locale déjà enregistrée, se reconnecter sur le même profil, avec le même appareil, la même origine et un kit à jour. Après vérification des droits, le bouton de téléchargement permet de récupérer l’ancienne saisie en clair sans l’envoyer au relais. Les données locales effacées ou non enregistrées ne sont pas récupérables par ce parcours. La sauvegarde serveur ne contient pas ces files.
+
+La limite de douze époques réserve une restauration par document en corbeille et un retrait urgent par appareil actif hors administrateur. Une fois cette réserve atteinte, ces deux actions restent disponibles. Les nouveaux ajouts, changements de rôle et mises à la corbeille qui dépasseraient le plafond sont refusés.
+
 ### Modifier les membres du Drive
 
 Dans **Équipe**, ouvrir l’espace. Choisir Alice, Bob ou le lecteur de test et un rôle de lecture, commentaire ou édition. Un ajout demande de confirmer le partage de **tout l’historique**, y compris les commentaires. Sans cet accord, créer plutôt un nouvel espace vierge. Retirer un membre le rend inéligible à un nouvel ajout dans cet espace. L’administrateur reste en place.

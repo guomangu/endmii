@@ -131,6 +131,10 @@ Lancer `bash collaboration/check.sh --recovery` depuis la racine. L’[orchestra
 
 Sur le poste Linux local avec PostgreSQL 18.3 et Node 22.23.4, une exécution isolée de cette commande a vérifié 20 messages et 2 objets. Elle a mesuré 330 ms pour sauvegarder et arrêter la source, puis 3 783 ms pour les contrôles négatifs, l’initialisation de la cible, la restauration et la relecture. Zéro message acquitté perdu sur ce jeu fermé, avec comparaison de toutes les lignes et des deux objets. Aucun délai maximal ni aucune borne de perte continue ne sont démontrés. Les opérations hors ligne non publiées et celles postérieures à la sauvegarde n’y figurent pas. Une divergence entre la capture et l’attestation finale bloque la bascule.
 
+### Catalogue et corbeille
+
+Le [parcours Drive](drive-flow.mjs) vérifie le refus du catalogue antérieur, le renommage et le changement de dossier pendant une édition. Il suspend une publication réelle, la laisse atteindre le relais après la mise à la corbeille (403), puis rejoue la trame après restauration avec la session expirée (401) et une session neuve (409). La copie privée est comparée à la saisie initiale sur l’appareil autorisé. Le retrait invalide ensuite cet accès. Le [test de concurrence](drive-recovery.mjs) confronte deux mutations à la même révision, perd la réponse de restauration et consomme les réserves de retrait et de restauration aux époques 11 et 12. La [reprise sur profil vierge](recovery-browser.mjs) contrôle aussi le classement chiffré du PDF.
+
 ## Restauration du poste Drive
 
 Exécuter `bash collaboration/check.sh --drive-restore-test` ou le [parcours interactif](../README.md#reprendre-le-drive-sur-un-profil-vierge). La recette complète en CI emploie un cluster source distinct pour ce scénario.
