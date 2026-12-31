@@ -1,24 +1,40 @@
 // Operator-side recovery drill, exclusively for the disposable loopback lab.
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {randomBytes} from 'node:crypto'
+import {createPublicKey,randomBytes} from 'node:crypto'
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {dump,restore,withTarget} from './recovery-pg.mjs'
 import {archive,createVault,readArchive,witness} from './recovery-vault.mjs'
 import {captureObjects,restoreObjects} from './recovery-objects.mjs'
 import {objects} from './objects.mjs'
 
+import {verifyMessage} from '../../portable/team/web-signatures.mjs'
+
+async function signatures({tables}){
+  const bytes=value=>Buffer.from(value.slice(2),'hex')
+  for(const row of tables.messages){
+    const key=createPublicKey({format:'jwk',key:{kty:'OKP',crv:'Ed25519',x:bytes(row.public_key).toString('base64url')}})
+    const valid=await verifyMessage({...row,operation:row.op,v:row.version,
+      cipher:bytes(row.payload).toString('base64'),signature:bytes(row.signature).toString('base64')},
+      key.export({type:'spki',format:'pem'}))
+    assert(valid,'Signature de contribution invalide')
+  }
+}
+
 // Quiesce writers before taking a final checkpoint. The witness is issued
 // independently, never from the archive provided to the replacement server.
 export async function checkpoint(host,s3,authority,file){
   const state=await dump(host)
+  await signatures(state)
   const blobs=await captureObjects(s3,state)
   await archive(authority,file,state,blobs)
   return {rows:state.tables.messages.length,blobs:blobs.length}
 }
 export async function recover(target,s3,authority,file){
   const {dump:state,objects:blobs}=await readArchive(authority,file)
+  await signatures(state)
   await restoreObjects(s3,state,blobs)
+  readArchive(authority,file)
   await restore(target,state)
   const fresh=await dump(target)
   assert(JSON.stringify(fresh)===JSON.stringify(state),'Relecture PostgreSQL divergente')
@@ -35,7 +51,7 @@ export async function exerciseRecovery({host,s3,sql,privateValues,confidential,r
     assert(Number(sql('SELECT count(*) FROM sessions'))>0)
     await checkpoint(host,s3,authority,old)
     await witness(authority,await dump(host))
-    await readArchive(authority,old)
+    const previous=await readArchive(authority,old)
     sql("UPDATE members SET revoked=true WHERE org='httpteam' AND device='beta'")
     const start=performance.now()
     const counts=await checkpoint(host,s3,authority,file)
@@ -49,6 +65,7 @@ export async function exerciseRecovery({host,s3,sql,privateValues,confidential,r
     await witness(authority,last)
     const since=performance.now()
     await assert.rejects(async()=>readArchive(authority,old))
+    await assert.rejects(async()=>witness(authority,previous.dump))
     await assert.rejects(async()=>archive(authority,file,last,[]))
     const damaged=readFileSync(file)
     confidential(damaged)
