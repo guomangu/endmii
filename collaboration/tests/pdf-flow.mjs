@@ -170,3 +170,32 @@ export async function pdfFlow(url,keys){
     throw Error('Échec Axum PDF ligne '+(line??'?'))
   }finally{await browser.close()}
 }
+
+// The recovery reader must supply the restored file, not the producer's bytes.
+export async function recoveryPdf(page,path,fresh){
+  const {writeFileSync}=await import('node:fs')
+  if(!fresh){
+    writeFileSync(path,bytes,{mode:0o600,flag:'wx'})
+    await page.click('#pdf-start')
+  }
+  const original=readFileSync(path)
+  if(fresh){
+    const changed=Buffer.from(original)
+    changed[changed.indexOf(marker)]=65
+    await open(page,changed)
+    await state(page,/Autre révision/)
+    assert.equal(await pdf(page,'list').locator('li').count(),0)
+  }
+  await open(page,original)
+  if(!fresh)await page.click('#pdf-confirm')
+  await state(page,/annotations synchronisées/)
+  if(!fresh){
+    await pdf(page,'comment').fill(note)
+    const sent=page.waitForResponse(r=>r.url().endsWith('/append') && r.ok())
+    await (await prepare(page,'note',40,80))()
+    await sent
+  }
+  await pdf(page,'list').getByText(note,{exact:false}).waitFor()
+  assert.equal(await pdf(page,'list').locator('li').count(),1)
+  assert(original.equals(readFileSync(path)))
+}
