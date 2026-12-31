@@ -38,6 +38,8 @@ async function provision(req,res,host,station) {
       h['content-type']?.length!==1 || h['content-type'][0]!=='application/json' ||
       h.authorization?.length!==1 || !/^Bearer [0-9a-f]{64}$/.test(h.authorization[0]))
     return res.writeHead(403).end()
+  if(h['x-guuu-catalog']?.length!==1 || h['x-guuu-catalog'][0]!=='2')
+    return res.writeHead(426,{'Upgrade':'GUUU-Catalog/2'}).end('Catalogue obsolète. Mettez le client à jour.')
   const chunks=[]
   let length=0
   for await(const chunk of req){
@@ -50,7 +52,7 @@ async function provision(req,res,host,station) {
     const result=await station(h.authorization[0].slice(7),data)
     res.writeHead(200,{'Content-Type':'application/json'})
     res.end(JSON.stringify(result))
-  }catch{res.writeHead(403).end()}
+  }catch(error){res.writeHead(error.code==='CONFLICT'?409:403).end()}
 }
 
 async function serve(req,res,host,station) {
