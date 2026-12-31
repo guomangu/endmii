@@ -228,6 +228,7 @@ async function structuredFixture(){
       await owner.archiveProject(5,false)
       await owner.updateTask(id,3,{status:'done'})
       await owner.saveCalendar(0,[{uid:'jour',title:'Journée',allDay:true,start:'2026-05-02',end:'2026-05-03'}])
+      records.calendar=owner.calendar
       records.project=owner.project
       assert.equal(records.project.tasks[0].status,'done')
       // Simultaneous transition to object mode must not strand a legacy row.
@@ -312,6 +313,11 @@ async function structuredFixture(){
         }else await reader.sync()
         if(doc==='plain')assert.equal(reader.text,'2 1 '+source.text)
         else assert.deepEqual(reader[doc],records[doc])
+        if(doc==='project'){
+          assert.deepEqual(reader.calendar,records.calendar)
+          assert.equal(reader.calendar.events[0].title,'Journée')
+          assert.deepEqual(reader.taskComments(reader.project.tasks[0].id),[{author:b.device,text:remark}])
+        }
       }
       if(freshSession)return
       for(const fault of ['down','corrupt']){
