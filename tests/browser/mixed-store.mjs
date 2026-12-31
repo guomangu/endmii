@@ -18,7 +18,7 @@ const types={'.js':'text/javascript','.mjs':'text/javascript','.wasm':'applicati
 function asset(path,res){
   if(path==='/mixed.html'){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
-    return res.end('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Stockage mixte</title><body><script type="module" src="/mixed-page.js"></script></body></html>')
+    return res.end('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Stockage mixte</title><body><input id="files" type="file" multiple><script type="module" src="/mixed-page.js"></script></body></html>')
   }
   const root=/^\/mixed-[\w-]+\.js$/.test(path)?browser:portable
   const mime=types[extname(path)]
