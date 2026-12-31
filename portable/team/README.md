@@ -164,6 +164,10 @@ Créer un jalon en saisissant son nom, sa date et les tâches à suivre. La date
 
 Seuls les éditeurs et administrateurs d’un projet ouvert peuvent publier. Si le projet a changé, vérifier la nouvelle position et les tâches concernées avant de renouveler l’action. Les anciens projets s’ouvrent dans l’ordre À faire, En cours, Terminée, sans jalon. Le laboratoire intègre [SortableJS](https://github.com/SortableJS/Sortable) 1.15.7 (MIT) depuis les dépendances verrouillées.
 
+### Après la restauration d’un document Drive
+
+Dans le [répertoire du Drive](../documents/README.md#répertoire-équipe-du-drive-fictif), le passage en corbeille suspend les échanges. En cas de refus pendant la saisie, conserver la copie privée avant fermeture. Après restauration, se reconnecter avec le nouveau kit. Sur le même profil, la même origine et le même appareil, les saisies TXT ou riches déjà confirmées dans la file locale d’une ancienne époque restent téléchargeables en clair, sans publication automatique. La copie contient le dernier aperçu local de cette époque. Les saisies encore en mémoire, les formulaires de projet et les fichiers PDF ne sont pas récupérés par ce mécanisme.
+
 ### Fichier local lié à une tâche
 
 Dans un projet créé depuis le [Drive de laboratoire Axum](../../collaboration/README.md#espaces-depuis-le-drive), ouvrir une tâche enregistrée. Un éditeur ou administrateur peut choisir **Associer le fichier** puis confirmer, remplacer l’empreinte ou la retirer tant que le projet reste ouvert. Le journal chiffré et signé enregistre la référence `local-file-sha256-v1` et le SHA-256 des octets, sous contrôle de révision de la tâche. Le fichier sélectionné (TXT, MD ou binaire, 2 Mio maximum), son chemin et son nom restent locaux.

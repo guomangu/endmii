@@ -31,6 +31,30 @@ async function decode(key,label,scope){
   finally{bytes.fill(0)}
 }
 
+function metadataContext(owner,space,doc){
+  return JSON.stringify(['drive-team-metadata-v1',owner,space,doc])
+}
+async function readMetadata(key,value,scope){
+  check(typeof value==='string' && value.length<=1368)
+  const raw=atob(value)
+  check(raw.length>=29 && raw.length<=1024 && btoa(raw)===value)
+  const bytes=await unseal(key,Uint8Array.from(raw,c=>c.charCodeAt(0)),scope)
+  try{
+    const data=JSON.parse(decoder.decode(bytes))
+    check(Object.keys(data).sort().join(',')==='folder,name' && title(data.name)===data.name &&
+      (data.folder==='' || title(data.folder)===data.folder))
+    return data
+  }finally{bytes.fill(0)}
+}
+async function writeMetadata(key,name,folder,scope){
+  const bytes=new TextEncoder().encode(JSON.stringify({name,folder}))
+  try{
+    const cipher=await seal(key,bytes,scope)
+    check(cipher.length<=1024)
+    return btoa(String.fromCharCode(...cipher))
+  }finally{bytes.fill(0)}
+}
+
 async function directory(session,owner,{spaces,relay}){
   check(typeof relay==='string' && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(relay) &&
     new URL(relay).origin===relay && relay!==location.origin)
@@ -49,12 +73,17 @@ async function directory(session,owner,{spaces,relay}){
       new Set(documents.map(d=>d.slot)).size===documents.length)
     const name=await decode(session.key,label,context(owner,space,members))
     const docs=new Map()
-    for(const {doc,label,slot} of documents){
+    const full=epoch+Object.keys(access).length-1+documents.filter(item=>item.trashed).length
+    check(full<=12)
+    for(const {doc,label,slot,revision,trashed,metadata} of documents){
       session.signal.throwIfAborted()
       check(hex(doc) && !docs.has(doc) && Number.isInteger(slot) && slot>=1 && slot<=64)
-      docs.set(doc,{slot,name:await decode(session.key,label,context(owner,space,members,doc))})
+      check(Number.isSafeInteger(revision) && revision>=1 && typeof trashed==='boolean')
+      const initial=await decode(session.key,label,context(owner,space,members,doc))
+      const values=metadata===null?{name:initial,folder:''}:await readMetadata(session.key,metadata,metadataContext(owner,space,doc))
+      docs.set(doc,{slot,revision,trashed,...values})
     }
-    entries.set(space,{name,members,docs,access,epoch,retired})
+    entries.set(space,{name,members,docs,access,epoch,retired,full})
   }
   return {entries,relay}
 }
@@ -107,6 +136,7 @@ export function installTeam({owner,active,signal}){
           <button class="primary" id="team-append">Créer un document</button>
         </form>
         <p>Ouvrez l’éditeur dans un nouvel onglet, chargez votre kit privé puis choisissez le même compte de test. Le verrouillage du répertoire ne ferme pas les onglets de l’éditeur.</p>
+        <label><input type="checkbox" id="team-bin"> Afficher la corbeille</label>
         <ul id="team-docs"></ul>
       </div>
     </div>`
@@ -119,6 +149,7 @@ export function installTeam({owner,active,signal}){
   function reset(message='Répertoire verrouillé.'){
     session?.controller.abort()
     session=null
+    el('bin').checked=false
     select.replaceChildren()
     el('docs').replaceChildren()
     el('members').textContent=''
@@ -145,13 +176,17 @@ export function installTeam({owner,active,signal}){
     const names=Object.entries(entry.access).map(([id,key])=>id+' · '+(roles.get(key)??'Administration'))
     el('members').textContent='Époque '+entry.epoch+' — '+names.join(' / ')+
       (entry.retired.length?' — Retirés : '+entry.retired.join(', '):'')+
-      (entry.epoch===12?' — Limite de changements atteinte.':'')
+      ' — '+(12-entry.full)+' époque(s) libre(s). Une époque est réservée par retrait possible et par restauration. Ajouter un membre demande deux époques libres.'
     target.replaceChildren(...devices.filter(id=>!entry.retired.includes(id)).map(id=>
       new Option(id+' · '+(roles.get(entry.access[id])??'Ajouter'),id)))
-    el('rights').hidden=!target.value || entry.epoch>=12
+    el('rights').hidden=!target.value
     updateTarget()
     el('append').disabled=entry.docs.size>=64
-    for(const [doc,{name,slot}] of entry.docs){
+    const sorted=[...entry.docs].sort(([,a],[,b])=>a.folder.localeCompare(b.folder,'fr') ||
+      a.name.localeCompare(b.name,'fr') || a.slot-b.slot)
+    for(const [doc,item] of sorted){
+      const {name,slot,folder,revision,trashed}=item
+      if(trashed!==el('bin').checked)continue
       const li=document.createElement('li')
       const heading=document.createElement('strong')
       heading.textContent=slot+' · '+name
@@ -163,16 +198,64 @@ export function installTeam({owner,active,signal}){
       open.onclick=event=>{if(!session || !live(session))event.preventDefault()}
       const code=document.createElement('code')
       code.textContent=space+'/'+(entry.epoch>1?'epoch-'+entry.epoch+'/':'')+doc+'/<appareil>.json'
-      li.append(heading,open,code)
+      const info=document.createElement('small')
+      info.textContent=(folder?'Dossier · '+folder:'À la racine')+' · Version '+revision
+      li.append(info,heading)
+      const field=(id,label,value)=>{
+        const input=document.createElement('input')
+        input.className='team-'+id
+        input.setAttribute('aria-label',label)
+        input.placeholder=label
+        input.maxLength=96
+        input.value=value
+        input.spellcheck=false
+        input.autocomplete='off'
+        return input
+      }
+      const rename=field('name','Nouveau nom',name)
+      const move=field('folder','Dossier (vide pour la racine)',folder)
+      const button=(operation,text)=>{
+        const control=document.createElement('button')
+        control.type='button'
+        control.className='team-'+operation
+        control.textContent=text
+        control.onclick=()=>{
+          if(!live(session) || session.busy || !li.isConnected)return
+          if(operation==='trash' && !confirm('Placer ce document dans la corbeille ? Accès suspendu. Conservez les copies privées avant de fermer les éditeurs.'))return
+          if(operation==='restore' && !confirm('Restaurer ce document ? Tous les kits de cet espace vont changer. Sauvegardez les saisies locales et remettez les nouveaux kits aux membres actifs.'))return
+          const nextName=operation==='rename'?rename.value.trim():name
+          const nextFolder=operation==='move'?move.value.trim():folder
+          try{title(nextName);if(nextFolder)title(nextFolder)}
+          catch{status.textContent='Nom ou dossier invalide.';return}
+          return run(session,async current=>{
+            const metadata=['rename','move'].includes(operation)?
+              await writeMetadata(current.key,nextName,nextFolder,metadataContext(owner,space,doc)):null
+            const result=await post(current,{action:'manage',space,epoch:entry.epoch,doc,revision,operation,metadata})
+            check(live(current) && result.revision===revision+1 && result.epoch===entry.epoch+Number(operation==='restore'))
+            if(operation==='restore')el('bin').checked=false
+            return space
+          })
+        }
+        return control
+      }
+      if(trashed)li.append(button('restore','Restaurer'))
+      else{
+        const trash=button('trash','Mettre à la corbeille')
+        trash.disabled=entry.full>=12
+        li.append(open,code,rename,button('rename','Renommer'),move,button('move','Déplacer'),trash)
+      }
       list.append(li)
     }
   }
-  select.onchange=show
+  select.onchange=()=>{el('bin').checked=false;show()}
+  el('bin').onchange=show
   function updateTarget(){
-    const previous=session.entries.get(select.value).access[target.value]
+    const entry=session.entries.get(select.value)
+    const previous=entry.access[target.value]
     role.replaceChildren(...Array.from(roles,([id,text])=>new Option(text,id)))
     if(previous)role.add(new Option('Retirer définitivement','remove'))
-    role.value=previous??'reader'
+    for(const option of role.options)option.disabled=option.value!=='remove' && entry.full+(previous?1:2)>12
+    role.value=previous && entry.full===12?'remove':previous??'reader'
     history.checked=false
     history.parentElement.hidden=!!previous
     history.disabled=!!previous
@@ -180,7 +263,7 @@ export function installTeam({owner,active,signal}){
   }
   function updateChange(){
     const previous=session.entries.get(select.value).access[target.value]
-    change.disabled=previous?previous===role.value:!history.checked
+    change.disabled=role.selectedOptions[0]?.disabled || (previous?previous===role.value:!history.checked)
     change.textContent=!previous?'Ajouter l’appareil':role.value==='remove'?'Retirer l’appareil':'Modifier le rôle'
   }
   target.onchange=updateTarget
@@ -191,7 +274,7 @@ export function installTeam({owner,active,signal}){
     if(!live(session) || session.busy || change.disabled)return
     const space=select.value,{access,epoch,name}=session.entries.get(space)
     const id=target.value,next=role.value,adding=!access[id]
-    if(!id || (adding && (!history.checked || next==='remove')))return
+    if(change.disabled || !id || (adding && (!history.checked || next==='remove')))return
     const warning=adding?'Tout l’historique sera accessible.':next==='remove'?'Retrait définitif. Les copies déjà reçues restent lisibles.':''
     if(!confirm(name+' · '+id+' · '+(roles.get(next)??'Retrait')+'\n'+warning+'\nRenouveler les kits de tout l’espace ?'))return
     return run(session,async current=>{
@@ -204,9 +287,10 @@ export function installTeam({owner,active,signal}){
     check(live(current))
     const response=await fetch('/drive-team',{method:'POST',credentials:'omit',cache:'no-store',
       signal:current.signal,redirect:'error',referrerPolicy:'no-referrer',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+current.ticket},
+      headers:{'X-Guuu-Catalog':'2','Content-Type':'application/json',Authorization:'Bearer '+current.ticket},
       body:JSON.stringify(body)})
-    check(response.ok && live(current))
+    if(!response.ok)throw Object.assign(Error('Répertoire indisponible'),{status:response.status})
+    check(live(current))
     return response.json()
   }
   async function run(current,work){
@@ -224,8 +308,10 @@ export function installTeam({owner,active,signal}){
       refresh.hidden=content.hidden=false
       show()
       status.textContent='Prêt · '+result.entries.size+' espace(s).'
-    }catch{
-      if(session===current)reset('Accès refusé ou opération non confirmée. Rechargez votre fichier avant de réessayer.')
+    }catch(error){
+      if(session===current && error.status===409)status.textContent='Conflit de version. Actualisez le répertoire avant de réessayer.'
+      else if(session===current && error.status===426)reset('Client trop ancien. Mettez à jour le laboratoire.')
+      else if(session===current)reset('Accès refusé ou opération non confirmée. Rechargez votre fichier avant de réessayer.')
     }finally{
       if(session===current)current.busy=content.inert=refresh.disabled=false
     }
@@ -271,6 +357,7 @@ export function installTeam({owner,active,signal}){
       const label=await encode(current.key,el('doc-name').value,scope)
       const result=await post(current,{action:'append',space,doc,label,epoch})
       check(live(current) && result.doc===doc)
+      el('bin').checked=false
       el('doc-form').reset()
       return space
     })

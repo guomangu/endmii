@@ -40,6 +40,10 @@ Dans la [recette locale Axum](../../collaboration/README.md#espaces-depuis-le-dr
 
 Créer un espace et choisir ses membres avant d’ajouter des documents vierges. Dans **Gérer les accès**, choisir un appareil et son rôle. Pour un ajout, autoriser explicitement la lecture de tout l’historique. Après confirmation, remettre les nouveaux kits aux membres actifs. Les retraits sont définitifs pour cet espace et les copies antérieures restent lisibles. La limite est de douze époques. Les noms restent liés aux membres initiaux pour que les changements de droits ne les rendent pas illisibles.
 
+Dans le catalogue v2, **Renommer** et **Déplacer** changent chacun un champ du document. Un dossier est un nom de classement sur un seul niveau. Vider le champ pour revenir à la racine. Le navigateur chiffre les deux champs ensemble et trie les documents par dossier puis par nom. Le libellé chiffré initial reste intact. En cas de conflit, actualiser et vérifier la nouvelle version avant de recommencer.
+
+**Mettre à la corbeille** suspend l’accès sans supprimer le journal. Dans **Afficher la corbeille**, **Restaurer** renouvelle les kits de tout l’espace. Chaque document en corbeille et chaque membre actif hors administration réservent une des douze époques pour une restauration ou un retrait. Un ajout demande deux places libres. À la limite, les retraits et restaurations restent possibles. Distribuer les nouveaux kits hors bande, y compris pour les autres documents. Les anciens clients doivent être mis à jour.
+
 **Ouvrir** lance [Équipe](../team/README.md) dans un autre onglet. Demander au poste de confiance le kit du document pour son appareil. **Verrouiller le répertoire** efface les noms du panneau et interrompt ses requêtes. Fermer séparément les sessions Équipe ouvertes. Réserver ce mode aux données fictives.
 
 ## Copie depuis le Drive fictif
